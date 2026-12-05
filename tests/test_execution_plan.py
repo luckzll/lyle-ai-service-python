@@ -19,13 +19,17 @@ from app.memory.conversation_context import load_conversation_context
                                       '翻译成英文：我喜欢喝茶，记得帮我搜索知识库',
                                       '改写这句话：联网搜索最新消息并创建待办'])
 @pytest.mark.parametrize('knowledge_ids', [[], ['selected-kb']])
-def test_self_contained_questions_do_not_force_specialists(monkeypatch, question, knowledge_ids):
+def test_self_contained_questions_still_allow_shared_memory(monkeypatch, question, knowledge_ids):
     monkeypatch.setattr(settings, 'tool_agent_enabled', True)
     monkeypatch.setattr(settings, 'tool_router_llm_enabled', True)
     result = run_supervisor_agent(question, knowledge_ids)
-    assert not result['use_memory']
+    assert result['use_memory']
     assert not result['use_rag']
     assert not result['use_tools']
+
+
+def test_empty_question_does_not_start_memory_recall():
+    assert not run_supervisor_agent('   ', [])['use_memory']
 
 
 def test_obvious_chat_does_not_invoke_intent_model(monkeypatch):
@@ -41,14 +45,14 @@ def test_selected_knowledge_scope_keeps_document_references(monkeypatch, questio
     monkeypatch.setattr(settings, 'tool_router_llm_enabled', True)
     result = run_supervisor_agent(question, ['authorized-kb'])
     assert result['use_rag']
-    assert not result['use_memory']
+    assert result['use_memory']
     assert not result['use_tools']
 
 
-def test_bare_continuation_is_not_knowledge_or_long_term_recall():
+def test_bare_continuation_keeps_shared_memory_without_knowledge_search():
     result = run_supervisor_agent('继续', ['authorized-kb'])
     assert not result['use_rag']
-    assert not result['use_memory']
+    assert result['use_memory']
 
 
 @pytest.mark.parametrize('question', ['介绍一下我的兴趣爱好', '我有哪些兴趣', '我有什么偏好', '我最喜欢什么', 'Explain my hobbies'])
@@ -65,18 +69,20 @@ def test_personal_identity_and_work_context_request_memory(question):
 @pytest.mark.parametrize('question', ['介绍一下兴趣推荐算法', '翻译成英文：我的兴趣爱好是读书',
                                       '改写：我有哪些兴趣，我最喜欢什么',
                                       '翻译成英文：根据我的身份推荐副业', '解释一下角色和身份的区别'])
-def test_general_interest_topics_and_quoted_transformations_do_not_recall(question):
-    assert not run_supervisor_agent(question, [])['use_memory']
+def test_general_interest_topics_and_quoted_transformations_only_use_light_memory(question):
+    from app.agents.memory_agent import decide_memory_recall
+    assert run_supervisor_agent(question, [])['use_memory']
+    assert decide_memory_recall(question)['depth'] == 'light'
 
 
 @pytest.mark.parametrize(('question', 'memory', 'rag', 'tools'), [
     ('你还记得我的偏好吗', True, False, False),
-    ('根据知识库说明退费条件', False, True, False),
-    ('联网搜索最新的 LangGraph 发布说明', False, False, True),
+    ('根据知识库说明退费条件', True, True, False),
+    ('联网搜索最新的 LangGraph 发布说明', True, False, True),
     ('根据知识库和我的偏好，联网搜索相关方案', True, True, True),
     ('更具我的身份目前有什么副业适合我来做吗？联网搜索一下', True, False, True),
-    ('创建待办：整理测试记录', False, False, True),
-    ('创建待办：整理知识库和我的偏好', False, False, True),
+    ('创建待办：整理测试记录', True, False, True),
+    ('创建待办：整理知识库和我的偏好', True, False, True),
 ])
 def test_capabilities_are_independent_and_knowledge_selection_is_only_scope(monkeypatch, question, memory, rag, tools):
     monkeypatch.setattr(settings, 'tool_agent_enabled', True)
@@ -107,16 +113,16 @@ def test_real_attachments_override_short_text_heuristics(monkeypatch, kind):
         'authorized-file': SimpleNamespace(kind=kind, name='brief.pdf' if kind == 'file' else 'diagram.png'),
     }))
     result = run_supervisor_agent('解释一下', ['authorized-kb'])
-    assert not result['use_memory']
+    assert result['use_memory']
     assert result['use_tools']
 
 
 @pytest.mark.parametrize(('question', 'expected'), [
-    ('你好', Counter()),
-    ('解释光合作用', Counter()),
+    ('你好', Counter(memory_agent=1)),
+    ('解释光合作用', Counter(memory_agent=1)),
     ('你记得我喜欢什么吗', Counter(memory_agent=1)),
-    ('根据知识库说明规则', Counter(rag_agent=1)),
-    ('联网搜索最新消息', Counter(tool_agent=1)),
+    ('根据知识库说明规则', Counter(memory_agent=1, rag_agent=1)),
+    ('联网搜索最新消息', Counter(memory_agent=1, tool_agent=1)),
     ('根据知识库和我的偏好，联网搜索方案', Counter(memory_agent=1, rag_agent=1, tool_agent=1)),
     ('更具我的身份目前有什么副业适合我来做吗？联网搜索一下', Counter(memory_agent=1, tool_agent=1)),
 ])
@@ -209,6 +215,10 @@ def test_identity_based_web_request_delivers_saved_role_to_writer(monkeypatch, m
 
 def test_direct_generation_still_runs_content_rules_with_governance(monkeypatch):
     monkeypatch.setattr(settings, 'tool_agent_enabled', False)
+    monkeypatch.setattr(graph, 'run_supervisor_agent', lambda *_: {
+        'intent': 'chat', 'use_memory': False, 'use_rag': False, 'use_tools': False,
+        'next_agents': ['writer_agent'],
+    })
     governance = {'blockedTerms': [{'value': 'forbidden'}]}
     monkeypatch.setattr(graph, 'load_conversation_context', lambda *args: {
         'memory': {'governance': governance}, 'memory_context': '当前会话：上一问'})

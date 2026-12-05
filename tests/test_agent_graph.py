@@ -430,7 +430,7 @@ def test_supervisor_does_not_use_tool_agent_for_chat_just_because_router_is_enab
     result = run_supervisor_agent("随便聊聊", [])
 
     assert result["use_tools"] is False
-    assert result["use_memory"] is False
+    assert result["use_memory"] is True
 
 
 def test_prepare_context_uses_supervisor_for_ordinary_chat(monkeypatch):

@@ -14,7 +14,10 @@ _RULES: list[tuple[tuple[str, ...], list[str], str, str]] = [
     (("这周", "本周", "目标", "计划", "待办", "进度", "复盘"), ["goals.current_week", "goals.current_month", "projects.current", "work.current_role", "preferences.output_style"], "用户在询问近期目标或计划。", "planning"),
     (("图片", "头像", "帽子", "帽衫", "视觉", "风格", "配色", "设计", "颜色", "形象", "画面"), ["preferences.visual.likes", "preferences.visual.dislikes"], "用户在询问视觉偏好。", "visual"),
     (("怎么说", "表达", "语气", "沟通", "回复风格", "输出", "写法", "文案"), ["preferences.communication_style", "preferences.output_style", "work.working_style"], "用户在询问沟通或输出偏好。", "communication"),
-    (("吃", "食物", "水果", "餐", "咖啡", "奶茶"), ["preferences.food.likes", "preferences.food.dislikes"], "用户在询问饮食偏好。", "food"),
+    (("吃", "食物", "水果", "餐", "咖啡", "奶茶", "忌口"), ["preferences.food.likes", "preferences.food.dislikes", "preferences.food.restrictions"], "用户在询问饮食偏好。", "food"),
+    (("运动", "健身", "锻炼", "跑步", "羽毛球"), ["preferences.sport.likes", "preferences.sport.dislikes"], "查找运动偏好。", "sport"),
+    (("时区", "有空", "可约", "免打扰", "预约", "开会", "会议"), ["schedule.timezone", "schedule.availability", "schedule.quiet_hours"], "查找日程偏好。", "schedule"),
+    (("学习", "练习", "入门"), ["learning.level", "learning.goals", "learning.practice_style", "goals.current_week"], "查找学习相关记忆。", "learning"),
     (("旅行", "旅游", "城市", "杭州", "目的地"), ["preferences.travel.interests"], "用户在询问旅行偏好。", "travel"),
     (("娱乐", "游戏", "电影", "音乐", "唱歌"), ["preferences.entertainment.likes", "preferences.entertainment.dislikes"], "用户在询问娱乐偏好。", "entertainment"),
 ]

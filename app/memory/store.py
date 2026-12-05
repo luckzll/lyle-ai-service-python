@@ -71,6 +71,7 @@ _PET_PREFERENCE_TERMS = {
 }
 _SPORT_PREFERENCE_TERMS = {
     "足球", "篮球", "网球", "羽毛球", "乒乓球", "世界杯", "英超", "西甲", "NBA",
+    "跑步", "骑行", "游泳", "健身", "瑜伽", "攀岩", "徒步", "滑雪", "排球", "力量训练",
 }
 _ENTERTAINMENT_PREFERENCE_TERMS = {
     "唱歌", "音乐", "电影", "游戏", "动漫", "二次元", "恋与深空", "阅读", "摄影",
@@ -103,28 +104,62 @@ def recall_memory(
     depth: str = "full",
     schema_mode: str = "auto",
     allowed_paths: list[str] | None = None,
+    fact_search: bool = False,
+    probe: bool = False,
+    search_query: str | None = None,
 ) -> dict[str, object]:
     policy = recall_policy(depth, include_vector=include_vector)
     governance = _memory_governance_snapshot(user_id)
     def is_blocked(text: str) -> bool:
         return _is_governed_memory_text(text, governance)
 
+    from app.memory.fact_store import enabled as facts_enabled
+    layered = facts_enabled()
+    hybrid = fact_search and settings.memory_fact_retrieval_enabled and layered and policy.include_vector
+    schema_meta = None
+    candidates = None
+    fact_recall = None
+    if hybrid:
+        from app.memory.fact_retrieval import action_paths, select_fact_profiles
+        from app.memory.layered_context import CORE_PATHS
+
+        rule_plan = plan_recall(question, allow_model=False)
+        recall_plan = constrain_plan(rule_plan, policy)
+        if rule_plan.get("intent") != "overview":
+            fixed_paths = list(dict.fromkeys([*recall_plan["constraintPaths"], *action_paths(question)]))
+            fact_recall = select_fact_profiles(
+                user_id, question[:1000], search_query=(search_query or question)[:1000], paths=allowed_paths,
+                hints=[path for path in recall_plan["schemaPaths"] if path not in fixed_paths],
+                fixed_paths=fixed_paths, is_blocked=is_blocked, probe=probe,
+            )
+            if probe and not any(item["schemaPath"] not in fixed_paths and item["schemaPath"] not in CORE_PATHS
+                                 for item in fact_recall.profiles):
+                depth = "light"
+                policy = recall_policy(depth, include_vector=include_vector)
+                recall_plan = constrain_plan(rule_plan, policy)
+            else:
+                candidates = fact_recall.profiles
+                recall_plan.update(
+                    schemaPaths=[item["schemaPath"] for item in candidates],
+                    constraintPaths=fact_recall.constraints,
+                    planner="hybrid_fact_search",
+                )
+    else:
+        recall_plan = constrain_plan(plan_recall(question, allow_model=depth == "full" and (layered or not settings.memory_schema_enabled)), policy)
+    if settings.memory_schema_enabled and candidates is None:
+        from app.memory.schema_recall import recall_schema
+        candidates, recall_plan, schema_meta = recall_schema(
+            user_id, question, recall_plan, depth=depth, mode=schema_mode, allowed_paths=allowed_paths,
+        )
+
     short = _load_short_term(user_id, conversation_id)[-settings.memory_recall_limit:]
+    if fact_search and layered:
+        short = [turn for turn in short if not is_blocked(turn.content)]
     summary_result = _load_summary_with_meta(user_id, conversation_id, allow_fallback=False) if policy.include_summary else {"summary": ""}
     summary = str(summary_result["summary"])
     if is_blocked(summary):
         summary = ""
     summary_meta = {key: value for key, value in summary_result.items() if key != "summary"}
-    from app.memory.fact_store import enabled as facts_enabled
-    layered = facts_enabled()
-    recall_plan = constrain_plan(plan_recall(question, allow_model=depth == "full" and (layered or not settings.memory_schema_enabled)), policy)
-    schema_meta = None
-    candidates = None
-    if settings.memory_schema_enabled:
-        from app.memory.schema_recall import recall_schema
-        candidates, recall_plan, schema_meta = recall_schema(
-            user_id, question, recall_plan, depth=depth, mode=schema_mode, allowed_paths=allowed_paths,
-        )
     if layered:
         from app.memory.layered_context import core_profiles
         core = core_profiles(user_id, allowed_paths=allowed_paths)
@@ -144,13 +179,13 @@ def recall_memory(
         )
     # Profiles are canonical. Legacy rows may only fill missing slots, never bypass
     # the status/decay of an existing profile or the relevance plan.
-    profile_paths = {str(item.get("schemaPath")) for item in list_user_profiles(user_id, limit=500)}
-    structured = [item for item in _load_structured(user_id, "")
-                  if schema_path_for_memory(item.key, item.value) in recall_plan["schemaPaths"]
-                  and schema_path_for_memory(item.key, item.value) not in profile_paths
-                  and item.confidence >= 0.75 and not is_blocked(item.value)]
-    if settings.memory_schema_enabled:
-        structured = []  # No unpublished legacy-row fallback.
+    structured = []
+    if not settings.memory_schema_enabled:
+        profile_paths = {str(item.get("schemaPath")) for item in list_user_profiles(user_id, limit=500)}
+        structured = [item for item in _load_structured(user_id, "")
+                      if schema_path_for_memory(item.key, item.value) in recall_plan["schemaPaths"]
+                      and schema_path_for_memory(item.key, item.value) not in profile_paths
+                      and item.confidence >= 0.75 and not is_blocked(item.value)]
     candidate_limit = _memory_candidate_limit()
     semantic: list[dict[str, object]] = []
     vector: list[dict[str, object]] = []
@@ -199,6 +234,13 @@ def recall_memory(
     memory["recalled_refs"] = _build_recalled_memory_refs(profile_context, [item for item in structured if item.key in selected_keys])
     memory["recall_policy"] = {"depth": depth, "maxContextChars": policy.context_chars,
                                "includeVector": policy.include_vector and not settings.memory_schema_enabled}
+    if fact_recall is not None:
+        mode = "hybrid" if fact_recall.vector_available else "keyword"
+        memory["fact_retrieval"] = {
+            "mode": "probe_no_match" if depth == "light" else mode,
+            "selectedFactIds": [fact_id for item in profile_context["profiles"] if item.get("layer") != "core"
+                                for fact_id in item.get("factIds", [])] if depth == "full" else [],
+        }
     # This is an identifier of this selection, not a global persisted schema version.
     memory["context_digest"] = sha256(str(memory["compiled_context"]).encode("utf-8")).hexdigest()[:16]
     return memory
@@ -1890,6 +1932,10 @@ def _extract_structured_candidates_by_rule(text: str) -> list[tuple[str, str, fl
     patterns.extend([
         (r"我正在做([^，。,.!\n]{1,64})", "current_project"),
         (r"我想(?:要)?(?:做|学习|尝试|开始)([^，。,.!\n]{1,64})", "goal"),
+        (r"我(?:平时|一直|从来)?(?:忌口|不吃|不能吃|忌食)([^，。,.!\n]{1,64})", "preferences.food.restrictions"),
+        (r"我(?:平时|通常|一般)([^，。,.!\n]{1,40}?)(?:有空|方便(?:约|开会))", "schedule.availability"),
+        (r"我(?:每天|通常|平时)([^，。,.!\n]{1,40}?)(?:不方便被打扰|不希望被打扰|不接电话)", "schedule.quiet_hours"),
+        (r"我习惯(?:通过|用)([^，。,.!\n]{1,40}?)(?:来)?(?:练习|学习)", "learning.practice_style"),
     ])
 
     for pattern, fixed_key in patterns:
@@ -2070,6 +2116,8 @@ def _negative_preference_key_for_value(value: str) -> str:
 
 def _preference_key_for_value(value: str) -> str:
     cleaned = value.strip()
+    if re.match(r"(?:通过|用).{1,40}(?:练习|学习)$", cleaned):
+        return "learning.practice_style"
     if _contains_any(cleaned, _FOOD_PREFERENCE_TERMS):
         return "food_preference"
     if _contains_any(cleaned, _PET_PREFERENCE_TERMS):
@@ -2122,9 +2170,19 @@ def _normalise_structured_key(key: str) -> str:
         "讨厌": "negative_preference",
         "食物偏好": "food_preference",
         "水果偏好": "food_preference",
+        "饮食禁忌": "preferences.food.restrictions",
+        "忌口": "preferences.food.restrictions",
         "宠物偏好": "pet_preference",
         "动物偏好": "pet_preference",
         "运动偏好": "sport_preference",
+        "不喜欢的运动": "sport_negative_preference",
+        "时区": "schedule.timezone",
+        "常用时区": "schedule.timezone",
+        "可约时段": "schedule.availability",
+        "免打扰时段": "schedule.quiet_hours",
+        "学习水平": "learning.level",
+        "学习目标": "learning.goals",
+        "练习偏好": "learning.practice_style",
         "娱乐偏好": "entertainment_preference",
         "遗忘请求": "forget_request",
         "忘记": "forget_request",
