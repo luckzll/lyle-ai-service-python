@@ -1223,6 +1223,11 @@ def _execute_purge_job(job: dict[str, object]) -> None:
     from app.memory.fact_store import enabled as facts_enabled
     if facts_enabled():
         from app.memory.store import _legacy_load_all_structured as _load_all_structured
+        if schema_path and "factIds" not in steps:
+            from app.memory.fact_store import list_facts
+            steps["factIds"] = [fact["factId"] for fact in list_facts(user_id, include_history=True)
+                                if fact["schemaPath"] == schema_path]
+            _update_purge_job(user_id, job_id, steps=steps)
 
     if not steps.get("structured"):
         for item in _load_all_structured(user_id):
@@ -1245,6 +1250,8 @@ def _execute_purge_job(job: dict[str, object]) -> None:
         _update_purge_job(user_id, job_id, steps=steps)
     if not steps.get("vectors"):
         _purge_user_vectors(user_id)
+        from app.memory.fact_index import purge_fact_points
+        purge_fact_points(user_id, steps.get("factIds") or [])
         steps["vectors"] = "SUCCEEDED"
         _update_purge_job(user_id, job_id, steps=steps)
     if not steps.get("cache"):

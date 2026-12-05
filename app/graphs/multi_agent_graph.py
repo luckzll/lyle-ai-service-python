@@ -622,6 +622,7 @@ def _memory_trace_summary(memory: dict[str, object]) -> dict[str, object]:
         "vectorCount": len(vector),
         "retrievedCount": len(retrieved),
         "retrievedPreview": _preview_vector_items(retrieved),
+        "factRetrieval": memory.get("fact_retrieval"),
     }
 
 

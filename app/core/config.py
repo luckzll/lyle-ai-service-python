@@ -226,6 +226,7 @@ class Settings(BaseSettings):
     qdrant_api_key: str = ""
     qdrant_collection: str = "lyle_knowledge"
     qdrant_memory_collection: str = "lyle_semantic_memory"
+    qdrant_memory_fact_collection: str = "lyle_memory_facts"
 
     # ===== Embedding：文本向量化 =====
     # 当前默认 fastembed + bge-small-zh，本地生成向量。
@@ -315,6 +316,8 @@ class Settings(BaseSettings):
     memory_recall_limit: int = 6
     memory_schema_enabled: bool = True
     memory_facts_enabled: bool = True
+    memory_fact_retrieval_enabled: bool = True
+    memory_fact_vector_min_score: float = Field(default=0.60, ge=0.0, le=1.0)
     memory_core_max_chars: int = Field(default=1200, ge=256, le=4000)
     memory_schema_build_with_llm: bool = True
     memory_schema_worker_interval: int = Field(default=3, ge=1, le=300)

@@ -77,7 +77,12 @@ def memory_schema_status(user_id: str):
     from app.memory.schema_store import read_state, build_status
     from app.core.config import settings
     from app.memory.fact_store import enabled as facts_enabled
-    return {"enabled": settings.memory_schema_enabled, 'factsEnabled': facts_enabled(), **build_status(read_state(user_id))}
+    facts = facts_enabled()
+    return {
+        "enabled": settings.memory_schema_enabled, "factsEnabled": facts,
+        "factRetrievalEnabled": facts and settings.memory_fact_retrieval_enabled,
+        **build_status(read_state(user_id)),
+    }
 
 
 @router.post("/memory/{user_id}/schema/rebuild")

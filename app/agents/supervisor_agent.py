@@ -1,13 +1,16 @@
 from app.chains.intent_chain import classify_intent
 from app.agents.tool_agent import should_use_tool_agent
-from app.chat_execution_plan import is_self_contained, needs_personal_memory, needs_tool_planning, references_knowledge, requests_external_tools
+from app.chat_execution_plan import is_self_contained, needs_tool_planning, references_knowledge, requests_external_tools
 from app.chat_attachments import current_attachments
 from app.tools.tool_registry import select_tools
 
 
 def run_supervisor_agent(question: str, knowledge_base_ids: list[str]) -> dict[str, object]:
     intent = classify_intent(question, knowledge_base_ids)
-    use_memory = needs_personal_memory(question) or (intent == "memory" and not is_self_contained(question))
+    # Every non-empty chat turn may use the user's shared core profile. The
+    # memory agent chooses light/full recall; it keeps conversation history
+    # scoped to conversation_id while profile facts stay scoped to user_id.
+    use_memory = bool(question.strip())
     use_rag = bool(knowledge_base_ids) and (references_knowledge(question) or intent == "knowledge")
     if is_self_contained(question) or (requests_external_tools(question) and not references_knowledge(question)):
         use_rag = False

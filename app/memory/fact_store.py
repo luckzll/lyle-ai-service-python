@@ -29,6 +29,11 @@ CREATE TABLE IF NOT EXISTS memory_fact (
  schema_path TEXT NOT NULL, data JSONB NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_memory_fact_user_path ON memory_fact(user_id, schema_path);
+CREATE TABLE IF NOT EXISTS memory_fact_index_job (
+ fact_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token UUID NOT NULL,
+ attempts INTEGER NOT NULL DEFAULT 0, available_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_memory_fact_index_due ON memory_fact_index_job (available_at, fact_id);
 """
 
 
@@ -44,7 +49,15 @@ def _ensure():
                 from app.memory.schema_store import _ensure_schema
                 _ensure_schema()
                 with postgres_connection() as conn:
+                    new_index_queue = conn.execute("SELECT to_regclass('memory_fact_index_job')").fetchone()[0] is None
                     conn.execute(DDL)
+                    if new_index_queue:
+                        conn.execute("""
+                            INSERT INTO memory_fact_index_job (fact_id, user_id, token)
+                            SELECT fact_id, user_id, fact_id::uuid
+                            FROM memory_fact WHERE data->>'status' = 'active'
+                            ON CONFLICT (fact_id) DO NOTHING
+                        """)
                     conn.commit()
                 _ready = True
 
@@ -61,11 +74,22 @@ def _edit(user_id):
                 state = {**meta, 'facts': {row[0]: row[1] for row in rows}}
                 before = deepcopy(state)
                 yield state
+                changed_ids = []
                 for fact_id, fact in state['facts'].items():
                     if before['facts'].get(fact_id) != fact:
                         conn.execute("INSERT INTO memory_fact(fact_id,user_id,schema_path,data) VALUES (%s,%s,%s,%s) ON CONFLICT(fact_id) DO UPDATE SET data=EXCLUDED.data", (fact_id, user_id, fact['schemaPath'], Jsonb(fact)))
+                        if fact['status'] == 'active' or fact_id in before['facts']:
+                            changed_ids.append(fact_id)
                 for fact_id in before['facts'].keys() - state['facts'].keys():
                     conn.execute("DELETE FROM memory_fact WHERE user_id=%s AND fact_id=%s", (user_id, fact_id))
+                    changed_ids.append(fact_id)
+                if changed_ids:
+                    conn.execute("""
+                        INSERT INTO memory_fact_index_job (fact_id, user_id, token)
+                        SELECT unnest(%s::text[]), %s, %s
+                        ON CONFLICT (fact_id) DO UPDATE
+                        SET token = EXCLUDED.token, attempts = 0, available_at = now()
+                    """, (changed_ids, user_id, uuid4()))
                 if state != before:
                     conn.execute("UPDATE memory_fact_owner SET metadata=%s WHERE user_id=%s", (Jsonb({k: v for k, v in state.items() if k != 'facts'}), user_id))
                     # Durable outbox-equivalent queue marker in the SAME transaction.
@@ -174,9 +198,24 @@ def _bootstrap(user_id, state):
 
 
 def list_facts(user_id, *, include_history=False):
-    with _edit(user_id) as state:
-        _bootstrap(user_id, state)
-        result = deepcopy(list(state['facts'].values()))
+    if settings.postgres_enabled:
+        _ensure()
+        with postgres_connection() as conn:
+            result = conn.execute("""
+                SELECT COALESCE(array_agg(f.data) FILTER (WHERE f.fact_id IS NOT NULL), '{}')
+                FROM memory_fact_owner AS o
+                LEFT JOIN memory_fact AS f USING (user_id)
+                WHERE o.user_id = %s AND o.metadata->>'migrated' = 'true' GROUP BY o.user_id
+            """, (user_id,)).fetchone()
+        result = result[0] if result is not None else None
+    else:
+        with _lock:
+            state = _states.get(user_id, {})
+            result = deepcopy(list(state['facts'].values())) if state.get('migrated') else None
+    if result is None:
+        with _edit(user_id) as state:
+            _bootstrap(user_id, state)
+            result = deepcopy(list(state['facts'].values()))
     for fact in result:
         if fact['status'] == 'active' and fact.get('expiresAt') is not None and fact['expiresAt'] <= time():
             fact['status'] = 'expired'
@@ -193,11 +232,11 @@ def migration_report(user_id):
         return report
 
 
-def project_profiles(user_id, *, status=None, limit=200):
+def project_profiles(user_id, *, status=None, limit=200, facts=None):
     from app.memory.profile_store import _legacy_list_user_profiles
     anchors = {item['id']: item for item in _legacy_list_user_profiles(user_id, limit=500)}
     grouped = {}
-    for fact in list_facts(user_id):
+    for fact in list_facts(user_id) if facts is None else facts:
         grouped.setdefault(fact['schemaPath'], []).append(fact)
     result = []
     for path, facts in grouped.items():

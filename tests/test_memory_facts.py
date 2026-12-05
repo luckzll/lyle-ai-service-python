@@ -75,6 +75,21 @@ def test_core_profile_is_present_on_greetings_without_waiting_for_schema(user):
     assert any(item['reasonCode'] == 'CORE_PROFILE' for item in result['memory']['used_memories'])
 
 
+def test_ordinary_chat_reuses_user_memory_without_other_conversation_history(user):
+    from app.graphs.multi_agent_graph import prepare_multi_agent_context
+    from app.memory.store import add_turn
+
+    save(user, 'career', 'Java 后端工程师')
+    add_turn(user, 'conversation-a', 'user', '仅属于会话 A 的临时话题')
+
+    result = prepare_multi_agent_context(user, 'conversation-b', '随便聊聊', [])
+
+    assert 'Java 后端工程师' in result['memory_context']
+    assert '仅属于会话 A 的临时话题' not in result['memory_context']
+    assert any(item['reasonCode'] == 'CORE_PROFILE' for item in result['memory']['used_memories'])
+    assert any(item['agent'] == 'memory_agent' and not item['skipped'] for item in result['agent_trace'])
+
+
 def test_core_revocation_and_correction_do_not_wait_for_worker(user):
     save(user, 'career', '工程师')
     schema_builder.build_user_schema(user)
