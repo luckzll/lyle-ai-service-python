@@ -63,14 +63,15 @@ def search_fact_index(user_id: str, query: str, limit: int, paths: list[str] | N
         return response.json()["result"]
 
 
-def fact_index_payloads(user_id: str, ids: list[str]) -> dict[str, dict]:
+def fact_index_payloads(user_id: str | None, ids: list[str]) -> dict[str, dict]:
     if not ids:
         return {}
+    filters = [{"has_id": ids}]
+    if user_id is not None:
+        filters.insert(0, {"key": "user_id", "match": {"value": user_id}})
     with _client() as client:
         response = client.post(f"{_collection()}/points/scroll", json={
-            "filter": {"must": [
-                {"key": "user_id", "match": {"value": user_id}}, {"has_id": ids},
-            ]},
+            "filter": {"must": filters},
             "limit": len(ids),
             "with_payload": ["user_id", "schema_path", "revision"],
             "with_vector": False,
@@ -80,7 +81,7 @@ def fact_index_payloads(user_id: str, ids: list[str]) -> dict[str, dict]:
         response.raise_for_status()
     return {
         str(point["id"]): point["payload"] for point in response.json()["result"]["points"]
-        if (point.get("payload") or {}).get("user_id") == user_id
+        if point.get("payload") and (user_id is None or point["payload"].get("user_id") == user_id)
     }
 
 

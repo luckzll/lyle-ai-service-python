@@ -35,8 +35,10 @@ router = APIRouter()
 
 
 @router.get("/memory/{user_id}/admin/{section}")
+@router.get("/admin/memory/{section}")
 def admin_memory_section(
-    user_id: str, section: Literal["facts", "writes", "recalls"],
+    section: Literal["facts", "writes", "recalls"],
+    user_id: str | None = None,
     page: int = Query(default=1, ge=1, le=10000),
     q: str = Query(default="", max_length=254),
     path: str = Query(default="", max_length=128),
