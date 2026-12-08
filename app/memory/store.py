@@ -241,6 +241,7 @@ def recall_memory(
             "selectedFactIds": [fact_id for item in profile_context["profiles"] if item.get("layer") != "core"
                                 for fact_id in item.get("factIds", [])] if depth == "full" else [],
         }
+        memory["fact_retrieval_candidates"] = fact_recall.candidates
     # This is an identifier of this selection, not a global persisted schema version.
     memory["context_digest"] = sha256(str(memory["compiled_context"]).encode("utf-8")).hexdigest()[:16]
     return memory

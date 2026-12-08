@@ -37,7 +37,7 @@ def test_postgres_fact_write_and_queue_marker_are_atomic(monkeypatch):
     finally:
         # Explicit test-user scope only; no schema/database drops.
         with postgres_connection() as conn:
-            for table in ('profile_evidence', 'memory_fragment', 'memory_fact_index_job', 'memory_fact', 'memory_fact_owner',
+            for table in ('profile_evidence', 'memory_fragment', 'memory_fact_write_event', 'memory_fact_index_job', 'memory_fact', 'memory_fact_owner',
                           'memory_schema_state', 'structured_memory_history', 'structured_memory', 'user_profile'):
                 conn.execute(f'DELETE FROM {table} WHERE user_id=%s', (user,))
             conn.commit()
@@ -46,8 +46,11 @@ def test_postgres_fact_write_and_queue_marker_are_atomic(monkeypatch):
 
 def test_index_queue_and_hybrid_search_with_live_postgres(monkeypatch):
     import json
+    from types import SimpleNamespace
     import httpx
 
+    from app.api.memory import admin_memory_section
+    from app.memory.admin_memory import recall_event, record_recall
     from app.memory import fact_index, fact_store, profile_store, schema_store, store
 
     user = f"index-contract-{uuid4()}"
@@ -85,6 +88,10 @@ def test_index_queue_and_hybrid_search_with_live_postgres(monkeypatch):
                 points.pop(fact_id, None)
                 removed.append(fact_id)
             return httpx.Response(200, json={"result": {}})
+        if path.endswith("/points/scroll"):
+            assert body["filter"]["must"][0] == {"key": "user_id", "match": {"value": user}}
+            assert body["with_vector"] is False
+            return httpx.Response(200, json={"result": {"points": list(points.values())}})
         if path.endswith("/points"):
             for point in body["points"]:
                 assert set(point["payload"]) == {"user_id", "schema_path", "revision"}
@@ -114,6 +121,25 @@ def test_index_queue_and_hybrid_search_with_live_postgres(monkeypatch):
         assert set(memory["fact_retrieval"]["selectedFactIds"]) == {semantic_only, keyword_only}
         assert "榴莲" not in memory["compiled_context"]
         assert "其他用户" not in memory["compiled_context"]
+        turn = SimpleNamespace(user_id=user, conversation_id="one", turn_id="t1", source_message_id="m1")
+        event = recall_event(memory, included=True)
+        assert recall_event(memory, included=False)[2] == {}
+        record_recall(turn, event)
+        record_recall(turn, event)
+
+        def dashboard(owner, section, *, query="", fact_id=""):
+            return admin_memory_section(owner, section, 1, query, "", "", fact_id)
+
+        facts = dashboard(user, "facts")["records"]
+        assert {item["factId"] for item in facts} == {semantic_only, keyword_only}
+        assert all(item["indexStatus"] == "synced" and item["lastUsedAt"] for item in facts)
+        assert dashboard(user, "facts", query="PostgreSQL")["total"] == 1
+        assert dashboard(user, "writes")["total"] == 2
+        records = dashboard(user, "recalls", query="m1", fact_id=semantic_only)["records"]
+        assert len(records) == 1 and {item["factId"] for item in records[0]["used"]} == {semantic_only, keyword_only}
+        assert any(item["vector"] and item["factId"] == semantic_only for item in records[0]["candidates"])
+        assert dashboard(other, "recalls", query="m1")["total"] == 0
+        assert dashboard(other, "writes", fact_id=semantic_only)["total"] == 0
 
         with pytest.raises(RuntimeError):
             with fact_store._edit(user) as state:
@@ -124,6 +150,9 @@ def test_index_queue_and_hybrid_search_with_live_postgres(monkeypatch):
                                 (user,)).fetchone()[0] == 0
 
         fact_store.revise_fact(user, semantic_only, expected_revision=1, value="由人工复审")
+        assert dashboard(user, "facts", query="由人工复审")["records"][0]["indexStatus"] == "pending"
+        remaining = dashboard(user, "recalls", fact_id=semantic_only)["records"][0]
+        assert "由人工复审" not in str(remaining["used"])
         stale = store.recall_memory(user, "one", "上线之前要干什么？", fact_search=True, probe=True)
         assert stale["fact_retrieval"]["mode"] == "probe_no_match"
         assert "全量集成用例" not in stale["compiled_context"]
@@ -135,7 +164,8 @@ def test_index_queue_and_hybrid_search_with_live_postgres(monkeypatch):
         assert semantic_only in removed and semantic_only not in points
     finally:
         with postgres_connection() as conn:
-            for table in ("profile_evidence", "memory_fragment", "memory_fact_index_job", "memory_fact",
+            for table in ("profile_evidence", "memory_fragment", "memory_fact_recall_event",
+                          "memory_fact_write_event", "memory_fact_index_job", "memory_fact",
                           "memory_fact_owner", "memory_schema_state", "structured_memory_history",
                           "structured_memory", "user_profile"):
                 conn.execute(f"DELETE FROM {table} WHERE user_id = ANY(%s)", ([user, other],))

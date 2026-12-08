@@ -25,6 +25,7 @@ class FactRecall:
     profiles: list[dict]
     constraints: list[str]
     vector_available: bool
+    candidates: list[dict]
 
 
 def action_paths(question: str) -> list[str]:
@@ -148,4 +149,8 @@ def select_fact_profiles(
             "factIds": [fact["factId"] for fact in items],
             "factRevisions": {fact["factId"]: fact["revision"] for fact in items},
         })
-    return FactRecall(result, [path for path in fixed_paths if path in grouped], vector_available)
+    candidates = [
+        {"factId": key, "revision": facts[key]["revision"], "keyword": key in keyword_ranks, "vector": key in vector_ranks}
+        for key in ranked[:50] if key in scores
+    ]
+    return FactRecall(result, [path for path in fixed_paths if path in grouped], vector_available, candidates)

@@ -25,6 +25,7 @@ from app.graphs.multi_agent_graph import prepare_multi_agent_context, run_multi_
 from app.llm.client import generate_answer, stream_answer
 from app.chat_attachments import attachment_scope, build_turn_attachment_context, message_with_image_attachments
 from app.memory.store import extract_structured_memory, remember_interaction
+from app.memory.admin_memory import recall_event, record_recall
 from app.memory.overview import build_memory_overview_answer
 from app.plans.plan_builder import build_plan_candidate
 from app.projects.candidate_extractor import extract_project_candidates
@@ -137,11 +138,16 @@ def _chat(request: ChatRequest, background_tasks: BackgroundTasks) -> ChatRespon
     tool_results = list(result.get("tool_results") or [])
     tool_results.extend({"tool": "chat_attachment_parse", **item} for item in attachment_results)
     answer = _image_generate_answer(effective_message, tool_results)
+    writer = next((item for item in reversed(result.get("agent_trace") or [])
+                   if item.get("agent") == "writer_agent"), {})
+    included = (answer is None and bool((writer.get("writerInput") or {}).get("memoryContextChars"))
+                and not writer.get("deterministicMemoryOverview") and not writer.get("deterministicPageUnavailable"))
     image_analysis = next(
         (str(item.get("content") or "") for item in tool_results if item.get("tool") == "image_analyze" and item.get("ok")),
         "",
     )
     if attachment_context and image_analysis:
+        included = bool(result.get("memory_context"))
         answer, _ = generate_answer(
             request.message,
             contexts,
@@ -166,6 +172,7 @@ def _chat(request: ChatRequest, background_tasks: BackgroundTasks) -> ChatRespon
         request.source_message_id,
     )
     answer = _guard_unconfirmed_memory_claim(request.message, answer, candidate_memories)
+    background_tasks.add_task(record_recall, request, recall_event(result.get("memory") or {}, included=included))
     background_tasks.add_task(
         write_memory_in_background,
         request.user_id,
@@ -242,7 +249,7 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
         pass
     usage_context = activate_model_call_context(request)
     request_started = perf_counter()
-    final_answer_holder: dict[str, str] = {}
+    final_answer_holder: dict = {}
     sequence = 0
     sequence_lock = Lock()
     active_steps: dict[str, dict] = {}
@@ -293,6 +300,8 @@ def chat_stream(request: ChatRequest) -> StreamingResponse:
         return _sse("error", {"message": _friendly_stream_error(exc)})
 
     def write_memory_after_stream():
+        if "recall" in final_answer_holder:
+            record_recall(request, final_answer_holder["recall"])
         for task in image_background:
             asyncio.run(task())
         answer = final_answer_holder.get("answer")
@@ -389,6 +398,7 @@ def _text_chat_frames(request, usage_context, final_answer_holder, attachment_co
         stream_started = perf_counter()
         answer_parts = []
         used_v3_preview = False
+        included_memory = False
         used_memory_overview = False
         used_unavailable_page = False
         agent_trace = list(state.get("agent_trace") or [])
@@ -484,6 +494,7 @@ def _text_chat_frames(request, usage_context, final_answer_holder, attachment_co
                         writer_started = perf_counter()
                         if policy == "incremental":
                             incremental = IncrementalAnswer(lambda text: _strip_unbacked_image_markdown(text, []), check_incremental)
+                        included_memory = bool(effective_memory_context)
                         for chunk in stream_answer(request.message, contexts, combined_context):
                             if chunk and first_model_token_ms is None:
                                 first_model_token_ms = int((perf_counter() - writer_started) * 1000)
@@ -590,6 +601,7 @@ def _text_chat_frames(request, usage_context, final_answer_holder, attachment_co
                     )
                     rewrite_started = perf_counter()
                     emit_step("writer_agent", "running", summary="正在根据内容检查结果调整回答")
+                    included_memory = bool(effective_memory_context)
                     for chunk in stream_answer(rewrite_prompt, contexts, combined_context):
                         rewritten_answer.append(chunk)
                     answer = "".join(rewritten_answer)
@@ -681,6 +693,7 @@ def _text_chat_frames(request, usage_context, final_answer_holder, attachment_co
 
                 # 记忆写入延迟到响应结束后执行（见 StreamingResponse 的 background 参数）。
                 final_answer_holder["answer"] = answer
+                final_answer_holder["recall"] = recall_event(state.get("memory") or {}, included=included_memory)
                 agent_trace.append({
                     "agent": "memory_agent",
                     "action": "candidate_ready",
