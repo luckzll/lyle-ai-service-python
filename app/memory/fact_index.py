@@ -63,6 +63,27 @@ def search_fact_index(user_id: str, query: str, limit: int, paths: list[str] | N
         return response.json()["result"]
 
 
+def fact_index_payloads(user_id: str, ids: list[str]) -> dict[str, dict]:
+    if not ids:
+        return {}
+    with _client() as client:
+        response = client.post(f"{_collection()}/points/scroll", json={
+            "filter": {"must": [
+                {"key": "user_id", "match": {"value": user_id}}, {"has_id": ids},
+            ]},
+            "limit": len(ids),
+            "with_payload": ["user_id", "schema_path", "revision"],
+            "with_vector": False,
+        })
+        if response.status_code == 404:
+            return {}
+        response.raise_for_status()
+    return {
+        str(point["id"]): point["payload"] for point in response.json()["result"]["points"]
+        if (point.get("payload") or {}).get("user_id") == user_id
+    }
+
+
 def _delete_points(client: httpx.Client, user_id: str, ids: list[str]) -> None:
     response = client.post(f"{_collection()}/points/delete", params={"wait": "true"}, json={
         "filter": {"must": [{"key": "user_id", "match": {"value": user_id}}, {"has_id": ids}]},
@@ -107,9 +128,9 @@ def sync_fact_index(limit: int = 8) -> None:
                 with postgres_connection() as conn:
                     conn.execute("""
                         UPDATE memory_fact_index_job
-                        SET available_at = now() + (%s * interval '1 second')
+                        SET available_at = now() + (%s * interval '1 second'), last_error = %s
                         WHERE fact_id = %s AND token = %s
-                    """, (min(300, 2 ** min(attempts, 9)), fact_id, token))
+                    """, (min(300, 2 ** min(attempts, 9)), type(error).__name__, fact_id, token))
                 failures.append(error)
     if failures:
         raise RuntimeError(f"{len(failures)} fact index update(s) will be retried") from failures[0]

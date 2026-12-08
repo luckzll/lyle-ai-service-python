@@ -34,6 +34,22 @@ CREATE TABLE IF NOT EXISTS memory_fact_index_job (
  attempts INTEGER NOT NULL DEFAULT 0, available_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_memory_fact_index_due ON memory_fact_index_job (available_at, fact_id);
+ALTER TABLE memory_fact_index_job ADD COLUMN IF NOT EXISTS last_error TEXT;
+CREATE TABLE IF NOT EXISTS memory_fact_write_event (
+ id BIGSERIAL PRIMARY KEY, user_id TEXT NOT NULL, fact_id TEXT NOT NULL,
+ schema_path TEXT NOT NULL, action TEXT NOT NULL, revision INTEGER NOT NULL,
+ source TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_memory_fact_write_user ON memory_fact_write_event (user_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_memory_fact_write_created ON memory_fact_write_event (created_at);
+CREATE TABLE IF NOT EXISTS memory_fact_recall_event (
+ user_id TEXT NOT NULL, conversation_id TEXT NOT NULL, turn_id TEXT NOT NULL,
+ message_id TEXT, mode TEXT NOT NULL, candidates JSONB NOT NULL, used_ids JSONB NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY (user_id, conversation_id, turn_id)
+);
+CREATE INDEX IF NOT EXISTS idx_memory_fact_recall_user ON memory_fact_recall_event (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_memory_fact_recall_created ON memory_fact_recall_event (created_at);
 """
 
 
@@ -75,20 +91,36 @@ def _edit(user_id):
                 before = deepcopy(state)
                 yield state
                 changed_ids = []
+                events = []
                 for fact_id, fact in state['facts'].items():
-                    if before['facts'].get(fact_id) != fact:
+                    previous = before['facts'].get(fact_id)
+                    if previous != fact:
                         conn.execute("INSERT INTO memory_fact(fact_id,user_id,schema_path,data) VALUES (%s,%s,%s,%s) ON CONFLICT(fact_id) DO UPDATE SET data=EXCLUDED.data", (fact_id, user_id, fact['schemaPath'], Jsonb(fact)))
+                        if previous or fact['source'] not in {'legacy_profile', 'legacy_structured'}:
+                            action = 'saved' if previous is None else (
+                                fact['status'] if previous['status'] != fact['status'] else 'updated'
+                            )
+                            events.append((user_id, fact_id, fact['schemaPath'], action, fact['revision'], fact['source']))
                         if fact['status'] == 'active' or fact_id in before['facts']:
                             changed_ids.append(fact_id)
                 for fact_id in before['facts'].keys() - state['facts'].keys():
                     conn.execute("DELETE FROM memory_fact WHERE user_id=%s AND fact_id=%s", (user_id, fact_id))
                     changed_ids.append(fact_id)
+                    previous = before['facts'][fact_id]
+                    events.append((user_id, fact_id, previous['schemaPath'], 'purged', previous['revision'], previous['source']))
+                if events:
+                    with conn.cursor() as cursor:
+                        cursor.executemany("""
+                            INSERT INTO memory_fact_write_event
+                            (user_id, fact_id, schema_path, action, revision, source)
+                            VALUES (%s, %s, %s, %s, %s, %s)
+                        """, events)
                 if changed_ids:
                     conn.execute("""
                         INSERT INTO memory_fact_index_job (fact_id, user_id, token)
                         SELECT unnest(%s::text[]), %s, %s
                         ON CONFLICT (fact_id) DO UPDATE
-                        SET token = EXCLUDED.token, attempts = 0, available_at = now()
+                        SET token = EXCLUDED.token, attempts = 0, available_at = now(), last_error = NULL
                     """, (changed_ids, user_id, uuid4()))
                 if state != before:
                     conn.execute("UPDATE memory_fact_owner SET metadata=%s WHERE user_id=%s", (Jsonb({k: v for k, v in state.items() if k != 'facts'}), user_id))

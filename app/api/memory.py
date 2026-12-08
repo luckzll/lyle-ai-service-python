@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 from typing import Literal
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 
 from app.memory.store import (
     delete_structured_memory,
@@ -32,6 +32,29 @@ from app.memory.governance import (
 )
 
 router = APIRouter()
+
+
+@router.get("/memory/{user_id}/admin/{section}")
+def admin_memory_section(
+    user_id: str, section: Literal["facts", "writes", "recalls"],
+    page: int = Query(default=1, ge=1, le=10000),
+    q: str = Query(default="", max_length=254),
+    path: str = Query(default="", max_length=128),
+    status: str = Query(default="", max_length=24),
+    factId: str = Query(default="", max_length=64),
+):
+    from app.core.config import settings
+    from app.core.database import postgres_connection
+    from app.memory import admin_memory, fact_store
+
+    if not (settings.postgres_enabled and fact_store.enabled()):
+        raise HTTPException(409, "记忆事实存储未启用。")
+    fact_store._ensure()
+    with postgres_connection() as conn:
+        if section != "facts":
+            return admin_memory.activity(conn, user_id, section, page, q.strip(), factId)
+        result = admin_memory.facts(conn, user_id, page, q.strip(), path, status)
+    return admin_memory.add_index_status(user_id, result)
 
 
 class FactRevisionRequest(BaseModel):
