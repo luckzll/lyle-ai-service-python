@@ -49,7 +49,9 @@ def test_index_queue_and_hybrid_search_with_live_postgres(monkeypatch):
     from types import SimpleNamespace
     import httpx
 
-    from app.api.memory import admin_memory_section
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.api.memory import router
     from app.memory.admin_memory import recall_event, record_recall
     from app.memory import fact_index, fact_store, profile_store, schema_store, store
 
@@ -72,6 +74,8 @@ def test_index_queue_and_hybrid_search_with_live_postgres(monkeypatch):
     collection_exists = False
     points = {}
     removed = []
+    app = FastAPI()
+    app.include_router(router)
     def transport(request):
         nonlocal collection_exists
         body = json.loads(request.content) if request.content else {}
@@ -89,9 +93,13 @@ def test_index_queue_and_hybrid_search_with_live_postgres(monkeypatch):
                 removed.append(fact_id)
             return httpx.Response(200, json={"result": {}})
         if path.endswith("/points/scroll"):
-            assert body["filter"]["must"][0] == {"key": "user_id", "match": {"value": user}}
+            filters = body["filter"]["must"]
+            if len(filters) > 1:
+                assert filters[0] == {"key": "user_id", "match": {"value": user}}
             assert body["with_vector"] is False
-            return httpx.Response(200, json={"result": {"points": list(points.values())}})
+            return httpx.Response(200, json={"result": {"points": [
+                point for fact_id, point in points.items() if fact_id in filters[-1]["has_id"]
+            ]}})
         if path.endswith("/points"):
             for point in body["points"]:
                 assert set(point["payload"]) == {"user_id", "schema_path", "revision"}
@@ -128,7 +136,10 @@ def test_index_queue_and_hybrid_search_with_live_postgres(monkeypatch):
         record_recall(turn, event)
 
         def dashboard(owner, section, *, query="", fact_id=""):
-            return admin_memory_section(owner, section, 1, query, "", "", fact_id)
+            url = f"/memory/{owner}/admin/{section}" if owner else f"/admin/memory/{section}"
+            response = TestClient(app).get(url, params={"q": query, "factId": fact_id})
+            assert response.status_code == 200, response.text
+            return response.json()
 
         facts = dashboard(user, "facts")["records"]
         assert {item["factId"] for item in facts} == {semantic_only, keyword_only}
@@ -140,6 +151,14 @@ def test_index_queue_and_hybrid_search_with_live_postgres(monkeypatch):
         assert any(item["vector"] and item["factId"] == semantic_only for item in records[0]["candidates"])
         assert dashboard(other, "recalls", query="m1")["total"] == 0
         assert dashboard(other, "writes", fact_id=semantic_only)["total"] == 0
+        assert {item["userId"] for item in dashboard(None, "facts")["records"]} == {user, other}
+        assert {item["userId"] for item in dashboard(None, "writes")["records"]} == {user, other}
+        # Global recall resolves fact labels only for the owner of the event.
+        record_recall(SimpleNamespace(user_id=other, conversation_id="one", turn_id="t1",
+                                     source_message_id="m2"), event)
+        global_recalls = {item["userId"]: item for item in dashboard(None, "recalls")["records"]}
+        assert set(global_recalls) == {user, other}
+        assert {item["label"] for item in global_recalls[other]["used"]} == {"记忆事实"}
 
         with pytest.raises(RuntimeError):
             with fact_store._edit(user) as state:
