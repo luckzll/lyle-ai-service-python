@@ -149,6 +149,8 @@ def test_index_queue_and_hybrid_search_with_live_postgres(monkeypatch):
         records = dashboard(user, "recalls", query="m1", fact_id=semantic_only)["records"]
         assert len(records) == 1 and {item["factId"] for item in records[0]["used"]} == {semantic_only, keyword_only}
         assert any(item["vector"] and item["factId"] == semantic_only for item in records[0]["candidates"])
+        fact_dates = {item["factId"]: item["updatedAt"] for item in facts}
+        assert all(item["factUpdatedAt"] == fact_dates[item["factId"]] for item in records[0]["used"])
         assert dashboard(other, "recalls", query="m1")["total"] == 0
         assert dashboard(other, "writes", fact_id=semantic_only)["total"] == 0
         assert {item["userId"] for item in dashboard(None, "facts")["records"]} == {user, other}
@@ -159,6 +161,7 @@ def test_index_queue_and_hybrid_search_with_live_postgres(monkeypatch):
         global_recalls = {item["userId"]: item for item in dashboard(None, "recalls")["records"]}
         assert set(global_recalls) == {user, other}
         assert {item["label"] for item in global_recalls[other]["used"]} == {"记忆事实"}
+        assert all(item["factUpdatedAt"] is None for item in global_recalls[other]["used"])
 
         with pytest.raises(RuntimeError):
             with fact_store._edit(user) as state:
@@ -172,6 +175,7 @@ def test_index_queue_and_hybrid_search_with_live_postgres(monkeypatch):
         assert dashboard(user, "facts", query="由人工复审")["records"][0]["indexStatus"] == "pending"
         remaining = dashboard(user, "recalls", fact_id=semantic_only)["records"][0]
         assert "由人工复审" not in str(remaining["used"])
+        assert next(item for item in remaining["used"] if item["factId"] == semantic_only)["factUpdatedAt"] is None
         stale = store.recall_memory(user, "one", "上线之前要干什么？", fact_search=True, probe=True)
         assert stale["fact_retrieval"]["mode"] == "probe_no_match"
         assert "全量集成用例" not in stale["compiled_context"]

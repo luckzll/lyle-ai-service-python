@@ -185,12 +185,14 @@ def activity(conn, user_id: str | None, section: str, page: int, keyword: str, f
         fact = current.get((owner, key))
         slot = PROFILE_SCHEMA.get(fact["schemaPath"]) if fact else None
         label = slot.label if slot else "记忆事实"
+        updated_at = None
         if fact and slot and not (slot.sensitive or slot.control) and fact["status"] != "forgotten":
             if fact["revision"] == revision:
                 label = str(fact["value"])[:240]
+                updated_at = fact.get("updatedAt")
             else:
                 label += "（版本已更新）"
-        return {"factId": key, "revision": revision, "label": label}
+        return {"factId": key, "revision": revision, "label": label, "factUpdatedAt": updated_at}
 
     records = [
         {"userId": owner, "conversationId": conversation, "turnId": turn, "messageId": message, "mode": mode,
