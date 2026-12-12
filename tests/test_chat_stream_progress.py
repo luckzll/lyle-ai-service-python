@@ -8,8 +8,8 @@ import pytest
 import httpx
 from openai import PermissionDeniedError
 
-from app.chat_progress import emit_step
-from app.chat_reasoning import emit_reasoning, finish_reasoning
+from app.chat.progress import emit_step
+from app.chat.reasoning import emit_reasoning, finish_reasoning
 from app.core.config import settings
 from app.schemas.chat import ChatRequest
 from app.streaming_text import IncrementalAnswer, IncrementalReviewBlocked, streaming_policy
@@ -46,13 +46,13 @@ def stream_env(monkeypatch):
     monkeypatch.setattr("app.streaming_response.HEARTBEAT_SECONDS", 0.02)
     state = {"contexts": [], "memory": {}, "rag_sufficiency": {}, "agent_trace": []}
     monkeypatch.setattr(chat, "build_turn_attachment_context", lambda request: ("", []))
-    monkeypatch.setattr(chat, "_stream_image_tool", lambda message: None)
+    monkeypatch.setattr(chat, "stream_image_tool", lambda message: None)
     monkeypatch.setattr(chat, "prepare_multi_agent_context", lambda *args: state)
     monkeypatch.setattr(chat, "_project_context_for_response", lambda *args: {})
     monkeypatch.setattr(chat, "extract_project_candidates", lambda *args: {
         "candidateGoals": [], "candidateDecisions": [], "candidateOpenQuestions": []})
     monkeypatch.setattr(chat, "build_plan_candidate", lambda *args: None)
-    monkeypatch.setattr(chat, "_prepare_candidate_memories_for_response", lambda *args: [])
+    monkeypatch.setattr(chat, "prepare_candidate_memories_for_response", lambda *args: [])
     monkeypatch.setattr(chat, "build_execution_suggestions", lambda *args: [])
     saved = []
     monkeypatch.setattr(chat, "write_memory_in_background", lambda *args: saved.append(args[3]))
@@ -324,10 +324,10 @@ def test_rejected_incremental_chunk_keeps_visible_prefix_but_never_completes(mon
 
 
 def test_incremental_images_split_across_chunks_cannot_leak_or_duplicate_text():
-    answer = IncrementalAnswer(lambda value: chat._strip_unbacked_image_markdown(value, []), lambda value: True)
+    answer = IncrementalAnswer(lambda value: chat.strip_unbacked_image_markdown(value, []), lambda value: True)
     chunks = ["  " + "开头文字。" * 30, "![", "长描述" * 60, "](https://", "example.com/fake.png)", "后续文字。" * 30 + "  "]
     visible = "".join(answer.push(chunk) for chunk in chunks) + answer.push(final=True)
-    assert visible == chat._strip_unbacked_image_markdown("".join(chunks), [])
+    assert visible == chat.strip_unbacked_image_markdown("".join(chunks), [])
     assert "fake.png" not in visible and "长描述" not in visible
 
 

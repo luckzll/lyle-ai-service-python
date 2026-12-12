@@ -5,7 +5,8 @@ import json
 import httpx
 import pytest
 
-from app.api.chat import _stream_image_tool, chat_stream
+from app.api.chat import chat_stream
+from app.chat.image_stream import stream_image_tool
 from app.schemas.chat import ChatRequest
 from app.tools import image_tool
 from app.tools.image_intent import is_image_generation_request
@@ -26,8 +27,8 @@ def reset_context():
 ])
 def test_transform_requests_invoke_real_image_tools(question):
     assert is_image_generation_request(question)
-    assert _stream_image_tool(question) == "image_generate"
-    assert _stream_image_tool(question + "\n图片1：https://example.com/source.png") == "image_edit"
+    assert stream_image_tool(question) == "image_generate"
+    assert stream_image_tool(question + "\n图片1：https://example.com/source.png") == "image_edit"
 
 
 @pytest.mark.parametrize("question", [
@@ -103,8 +104,8 @@ def test_budget_error_is_explicit_failed_terminal_stream(monkeypatch):
     def fail(_question):
         raise UsageBudgetExceeded("本轮输入上下文超过上限。")
 
-    monkeypatch.setattr("app.api.chat.analyze_image_from_question", fail)
-    monkeypatch.setattr("app.api.chat.audit_tool_call", lambda **kwargs: None)
+    monkeypatch.setattr("app.chat.image_stream.analyze_image_from_question", fail)
+    monkeypatch.setattr("app.chat.image_stream.audit_tool_call", lambda **kwargs: None)
     response = chat_stream(ChatRequest(userId="regression", conversationId="c", turnId="t",
                                       message="分析图片 https://example.com/screenshot.png"))
     frames = asyncio.run(body(response))
@@ -117,9 +118,9 @@ def test_budget_error_is_explicit_failed_terminal_stream(monkeypatch):
 
 
 def test_vision_answer_cannot_render_invented_image_artifact(monkeypatch):
-    monkeypatch.setattr("app.api.chat.analyze_image_from_question", lambda question: {
+    monkeypatch.setattr("app.chat.image_stream.analyze_image_from_question", lambda question: {
         "ok": True, "content": "分析结果\n![](https://space.coze.cn/s/fake/)"})
-    monkeypatch.setattr("app.api.chat.audit_tool_call", lambda **kwargs: None)
+    monkeypatch.setattr("app.chat.image_stream.audit_tool_call", lambda **kwargs: None)
     response = chat_stream(ChatRequest(userId="regression", conversationId="c",
                                       message="分析图片 https://example.com/screenshot.png"))
     frames = asyncio.run(body(response))

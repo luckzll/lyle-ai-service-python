@@ -1,7 +1,7 @@
 import re
 
 from app.core.config import settings
-from app.chat_attachments import attachment_planner_context
+from app.chat.attachments import attachment_planner_context
 from app.chains.tool_router_chain import route_tools_with_llm
 from app.memory.store import format_memory_context, recall_memory
 from app.tools.image_intent import is_image_generation_request

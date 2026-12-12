@@ -4,9 +4,9 @@ from itertools import count
 import httpx
 import pytest
 
-from app import chat_progress
+from app.chat import progress as chat_progress
 from app.agents.rag_agent import run_rag_agent
-from app.chat_progress import rag_phase, rag_timing_scope
+from app.chat.progress import rag_phase, rag_timing_scope
 from app.core.config import settings
 from app.rag import retriever, store
 

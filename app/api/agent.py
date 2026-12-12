@@ -2,10 +2,10 @@ import logging
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException
 
-from app.api.chat import _memory_usage_payload, write_memory_in_background
+from app.chat.memory import memory_usage_payload, write_memory_in_background
 from app.core.runtime_config import temporary_ai_config
 from app.rag.request_scope import request_retrieval_scope
-from app.graphs.multi_agent_graph import run_multi_agent_graph
+from app.agents.multi_agent_graph import run_multi_agent_graph
 from app.schemas.chat import ChatRequest, ChatResponse
 from app.security.chat_debug import build_safe_chat_debug
 from app.usage.context import activate_model_call_context, usage_totals
@@ -51,7 +51,7 @@ def agent_chat(request: ChatRequest, background_tasks: BackgroundTasks) -> ChatR
         "estimatedCostMicros": int(usage_totals(usage_context)["estimated_cost_micros"]),
         "measurementSource": str(usage_totals(usage_context)["measurement_source"]),
     }
-    memory_usage = _memory_usage_payload(
+    memory_usage = memory_usage_payload(
         result.get("memory") if isinstance(result.get("memory"), dict) else {},
         included=True,
     )

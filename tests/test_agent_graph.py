@@ -11,10 +11,10 @@ def test_classify_knowledge_intent_when_knowledge_base_selected():
 
 
 def test_multi_agent_graph_runs_agents(monkeypatch):
-    from app.graphs.multi_agent_graph import run_multi_agent_graph
+    from app.agents.multi_agent_graph import run_multi_agent_graph
 
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_supervisor_agent",
+        "app.agents.multi_agent_graph.run_supervisor_agent",
         lambda question, knowledge_base_ids: {
             "intent": "knowledge",
             "use_memory": True,
@@ -24,14 +24,14 @@ def test_multi_agent_graph_runs_agents(monkeypatch):
         },
     )
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_memory_agent",
+        "app.agents.multi_agent_graph.run_memory_agent",
         lambda user_id, conversation_id, question: {
             "memory": {"summary": "用户在做 AI 应用"},
             "memory_context": "长期摘要：用户在做 AI 应用",
         },
     )
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_rag_agent",
+        "app.agents.multi_agent_graph.run_rag_agent",
         lambda question, knowledge_base_ids, use_rag: {
             "contexts": [{"doc_id": "d1", "title": "方案", "chunk": "多 Agent 方案"}],
             "queries": [question, "多 Agent 方案"],
@@ -40,11 +40,11 @@ def test_multi_agent_graph_runs_agents(monkeypatch):
         },
     )
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_writer_agent",
+        "app.agents.multi_agent_graph.run_writer_agent",
         lambda question, contexts, memory_context, tool_context="", review_feedback="": f"answer: {memory_context} / {contexts[0]['title']}",
     )
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_reviewer_agent",
+        "app.agents.multi_agent_graph.run_reviewer_agent",
         lambda question, answer, contexts, memory_context: {
             "approved": True,
             "score": 0.9,
@@ -72,10 +72,10 @@ def test_multi_agent_graph_runs_agents(monkeypatch):
 
 
 def test_multi_agent_graph_includes_supplemental_context_in_writer(monkeypatch):
-    from app.graphs.multi_agent_graph import run_multi_agent_graph
+    from app.agents.multi_agent_graph import run_multi_agent_graph
 
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_supervisor_agent",
+        "app.agents.multi_agent_graph.run_supervisor_agent",
         lambda question, knowledge_base_ids: {
             "intent": "chat",
             "use_memory": True,
@@ -85,7 +85,7 @@ def test_multi_agent_graph_includes_supplemental_context_in_writer(monkeypatch):
         },
     )
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_memory_agent",
+        "app.agents.multi_agent_graph.run_memory_agent",
         lambda user_id, conversation_id, question: {"memory": {}, "memory_context": "长期记忆"},
     )
 
@@ -95,12 +95,12 @@ def test_multi_agent_graph_includes_supplemental_context_in_writer(monkeypatch):
         captured["tool_context"] = tool_context
         return "已使用项目上下文"
 
-    monkeypatch.setattr("app.graphs.multi_agent_graph.run_writer_agent", fake_writer)
+    monkeypatch.setattr("app.agents.multi_agent_graph.run_writer_agent", fake_writer)
     def fake_reviewer(question, answer, contexts, memory_context, **kwargs):
         captured["review_context"] = memory_context
         return {"approved": True, "score": 1.0, "reason": "ok", "skipped": True}
 
-    monkeypatch.setattr("app.graphs.multi_agent_graph.run_reviewer_agent", fake_reviewer)
+    monkeypatch.setattr("app.agents.multi_agent_graph.run_reviewer_agent", fake_reviewer)
 
     result = run_multi_agent_graph(
         "u1",
@@ -117,11 +117,11 @@ def test_multi_agent_graph_includes_supplemental_context_in_writer(monkeypatch):
 
 
 def test_multi_agent_graph_rewrites_when_review_fails(monkeypatch):
-    from app.graphs.multi_agent_graph import run_multi_agent_graph
+    from app.agents.multi_agent_graph import run_multi_agent_graph
 
     monkeypatch.setattr(settings, "reviewer_max_retry", 1)
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_supervisor_agent",
+        "app.agents.multi_agent_graph.run_supervisor_agent",
         lambda question, knowledge_base_ids: {
             "intent": "chat",
             "use_memory": True,
@@ -131,11 +131,11 @@ def test_multi_agent_graph_rewrites_when_review_fails(monkeypatch):
         },
     )
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_memory_agent",
+        "app.agents.multi_agent_graph.run_memory_agent",
         lambda user_id, conversation_id, question: {"memory": {}, "memory_context": ""},
     )
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_rag_agent",
+        "app.agents.multi_agent_graph.run_rag_agent",
         lambda question, knowledge_base_ids, use_rag: {
             "contexts": [],
             "queries": [],
@@ -147,7 +147,7 @@ def test_multi_agent_graph_rewrites_when_review_fails(monkeypatch):
     answers = iter(["bad answer", "good answer"])
 
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_tool_agent",
+        "app.agents.multi_agent_graph.run_tool_agent",
         lambda user_id, conversation_id, question, use_tools, knowledge_base_ids=None: {
             "tool_results": [],
             "tool_context": "",
@@ -178,9 +178,9 @@ def test_multi_agent_graph_rewrites_when_review_fails(monkeypatch):
         },
     ])
 
-    monkeypatch.setattr("app.graphs.multi_agent_graph.run_writer_agent", fake_writer)
+    monkeypatch.setattr("app.agents.multi_agent_graph.run_writer_agent", fake_writer)
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_reviewer_agent",
+        "app.agents.multi_agent_graph.run_reviewer_agent",
         lambda question, answer, contexts, memory_context: next(reviews),
     )
 
@@ -193,10 +193,10 @@ def test_multi_agent_graph_rewrites_when_review_fails(monkeypatch):
 
 
 def test_multi_agent_graph_runs_tool_agent(monkeypatch):
-    from app.graphs.multi_agent_graph import run_multi_agent_graph
+    from app.agents.multi_agent_graph import run_multi_agent_graph
 
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_supervisor_agent",
+        "app.agents.multi_agent_graph.run_supervisor_agent",
         lambda question, knowledge_base_ids: {
             "intent": "chat",
             "use_memory": True,
@@ -206,11 +206,11 @@ def test_multi_agent_graph_runs_tool_agent(monkeypatch):
         },
     )
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_memory_agent",
+        "app.agents.multi_agent_graph.run_memory_agent",
         lambda user_id, conversation_id, question: {"memory": {}, "memory_context": ""},
     )
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_rag_agent",
+        "app.agents.multi_agent_graph.run_rag_agent",
         lambda question, knowledge_base_ids, use_rag: {
             "contexts": [],
             "queries": [],
@@ -219,7 +219,7 @@ def test_multi_agent_graph_runs_tool_agent(monkeypatch):
         },
     )
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_tool_agent",
+        "app.agents.multi_agent_graph.run_tool_agent",
         lambda user_id, conversation_id, question, use_tools, knowledge_base_ids=None: {
             "tool_results": [{"tool": "health_check", "ok": True, "content": "ok"}],
             "tool_context": "工具调用结果：health_check ok",
@@ -232,9 +232,9 @@ def test_multi_agent_graph_runs_tool_agent(monkeypatch):
         assert "health_check" in tool_context
         return "工具正常"
 
-    monkeypatch.setattr("app.graphs.multi_agent_graph.run_writer_agent", fake_writer)
+    monkeypatch.setattr("app.agents.multi_agent_graph.run_writer_agent", fake_writer)
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_reviewer_agent",
+        "app.agents.multi_agent_graph.run_reviewer_agent",
         lambda question, answer, contexts, memory_context: {
             "approved": True,
             "score": 0.9,
@@ -434,12 +434,12 @@ def test_supervisor_does_not_use_tool_agent_for_chat_just_because_router_is_enab
 
 
 def test_prepare_context_uses_supervisor_for_ordinary_chat(monkeypatch):
-    from app.graphs.multi_agent_graph import prepare_multi_agent_context
+    from app.agents.multi_agent_graph import prepare_multi_agent_context
 
-    monkeypatch.setattr('app.graphs.multi_agent_graph.load_conversation_context', lambda *_: {'memory': {}, 'memory_context': ''})
+    monkeypatch.setattr('app.agents.multi_agent_graph.load_conversation_context', lambda *_: {'memory': {}, 'memory_context': ''})
     called = {"supervisor": False}
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_supervisor_agent",
+        "app.agents.multi_agent_graph.run_supervisor_agent",
         lambda question, knowledge_base_ids: called.update({"supervisor": True}) or {
             "intent": "chat",
             "use_memory": True,
@@ -449,7 +449,7 @@ def test_prepare_context_uses_supervisor_for_ordinary_chat(monkeypatch):
         },
     )
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_memory_agent",
+        "app.agents.multi_agent_graph.run_memory_agent",
         lambda user_id, conversation_id, question: {
             "memory": {},
             "memory_context": "",
@@ -471,13 +471,13 @@ def test_prepare_context_uses_supervisor_for_ordinary_chat(monkeypatch):
 
 
 def test_prepare_context_uses_full_path_for_tool_signal(monkeypatch):
-    from app.graphs.multi_agent_graph import prepare_multi_agent_context
+    from app.agents.multi_agent_graph import prepare_multi_agent_context
 
-    monkeypatch.setattr('app.graphs.multi_agent_graph.load_conversation_context', lambda *_: {'memory': {}, 'memory_context': ''})
+    monkeypatch.setattr('app.agents.multi_agent_graph.load_conversation_context', lambda *_: {'memory': {}, 'memory_context': ''})
     called = {"supervisor": False, "tool": False}
 
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_supervisor_agent",
+        "app.agents.multi_agent_graph.run_supervisor_agent",
         lambda question, knowledge_base_ids: called.update({"supervisor": True}) or {
             "intent": "chat",
             "use_memory": True,
@@ -487,7 +487,7 @@ def test_prepare_context_uses_full_path_for_tool_signal(monkeypatch):
         },
     )
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_memory_agent",
+        "app.agents.multi_agent_graph.run_memory_agent",
         lambda user_id, conversation_id, question: {
             "memory": {},
             "memory_context": "",
@@ -496,7 +496,7 @@ def test_prepare_context_uses_full_path_for_tool_signal(monkeypatch):
         },
     )
     monkeypatch.setattr(
-        "app.graphs.multi_agent_graph.run_tool_agent",
+        "app.agents.multi_agent_graph.run_tool_agent",
         lambda user_id, conversation_id, question, use_tools, knowledge_base_ids=None: called.update({"tool": True}) or {
             "tool_results": [{"tool": "todo", "ok": True, "content": "ok"}],
             "tool_context": "todo ok",

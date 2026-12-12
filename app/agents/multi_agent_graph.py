@@ -14,8 +14,8 @@ from app.agents.supervisor_agent import run_supervisor_agent
 from app.agents.tool_agent import run_tool_agent
 from app.agents.writer_agent import run_writer_agent
 from app.core.config import settings
-from app.chat_progress import emit_step, sanitize_timings
-from app.chat_attachments import current_attachments
+from app.chat.progress import emit_step, sanitize_timings
+from app.chat.attachments import current_attachments
 from app.memory.overview import build_memory_overview_answer
 from app.memory.conversation_context import load_conversation_context
 from app.rag.query_context import query_context_scope
@@ -158,7 +158,7 @@ def supervisor_node(state: MultiAgentState) -> MultiAgentState:
     # Explicitly connected capabilities must not be hidden by the legacy keyword
     # router (for example, "运行测试" has no built-in tool trigger).
     from app.tools.integrated_tools import current_selection
-    from app.chat_execution_plan import is_self_contained
+    from app.chat.execution_plan import is_self_contained
     selection = current_selection()
     if selection and (selection.mcpToolIds or selection.workspaceId) and not is_self_contained(state["question"]):
         supervisor = {**supervisor, "use_tools": True,

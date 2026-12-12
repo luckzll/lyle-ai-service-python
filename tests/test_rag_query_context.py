@@ -156,7 +156,7 @@ def test_rewrite_keeps_effective_and_original_queries_without_an_extra_model_cal
 
 def test_graph_rag_loads_scoped_history_even_when_memory_agent_is_disabled(monkeypatch):
     from app.agents import rag_agent
-    from app.graphs.multi_agent_graph import rag_agent_node
+    from app.agents.multi_agent_graph import rag_agent_node
     calls = []
     monkeypatch.setattr("app.memory.store._load_short_term", lambda uid, cid: calls.append((uid, cid)) or [user("我看到了星桥2.4.1。")])
     monkeypatch.setattr(rag_agent, "retrieve_knowledge_diagnostics_tool", lambda question, ids: {"contexts": [], "queries": [question]})

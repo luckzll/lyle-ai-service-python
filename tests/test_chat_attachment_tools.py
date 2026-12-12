@@ -10,8 +10,8 @@ from fastapi import BackgroundTasks
 from langchain_core.messages import AIMessage, AIMessageChunk
 import pytest
 
-from app.chat_attachments import attachment_scope, build_turn_attachment_context, current_attachments
-from app.chat_tools import tool_scope
+from app.chat.attachments import attachment_scope, build_turn_attachment_context, current_attachments
+from app.chat.tools import tool_scope
 from app.core.config import settings
 from app.schemas.chat import ChatAttachment, ChatAttachmentStorage, ChatRequest
 from app.tools.attachment_tools import attachment_tool_schemas, execute_attachment_tool
@@ -210,7 +210,7 @@ def test_scope_propagates_to_workers_isolates_users_and_lists_all_200_entries(mo
 def test_http_graph_receives_manifest_and_source_in_planner_and_final_writer(monkeypatch, tmp_path, native_enabled):
     from app.main import app
     from app.agents import native_tool_loop as loop
-    from app.graphs import multi_agent_graph as graph
+    from app.agents import multi_agent_graph as graph
     from app.llm import client as llm
     from app.agents import tool_agent
     chat = importlib.import_module("app.api.chat")
@@ -225,7 +225,7 @@ def test_http_graph_receives_manifest_and_source_in_planner_and_final_writer(mon
     monkeypatch.setattr(chat, "_project_context_for_response", lambda *args: {})
     monkeypatch.setattr(chat, "extract_project_candidates", lambda *args: {"candidateGoals": [], "candidateDecisions": [], "candidateOpenQuestions": []})
     monkeypatch.setattr(chat, "build_plan_candidate", lambda *args: None)
-    monkeypatch.setattr(chat, "_prepare_candidate_memories_for_response", lambda *args: [])
+    monkeypatch.setattr(chat, "prepare_candidate_memories_for_response", lambda *args: [])
     monkeypatch.setattr(chat, "build_execution_suggestions", lambda *args: [])
     monkeypatch.setattr(chat, "write_memory_in_background", lambda *args: None)
     monkeypatch.setattr(chat, "run_reviewer_agent", lambda *args, **kwargs: {"approved": True})
@@ -282,7 +282,7 @@ def test_sync_image_answer_preserves_lazily_read_source_evidence(monkeypatch, tm
     monkeypatch.setattr(chat, "_project_context_for_response", lambda *args: {})
     monkeypatch.setattr(chat, "extract_project_candidates", lambda *args: {"candidateGoals": [], "candidateDecisions": [], "candidateOpenQuestions": []})
     monkeypatch.setattr(chat, "build_plan_candidate", lambda *args: None)
-    monkeypatch.setattr(chat, "_prepare_candidate_memories_for_response", lambda *args: [])
+    monkeypatch.setattr(chat, "prepare_candidate_memories_for_response", lambda *args: [])
     monkeypatch.setattr(chat, "build_execution_suggestions", lambda *args: [])
     def graph(*args):
         result = execute_attachment_tool("attachment_read", {"attachmentId": "code"}, "u")

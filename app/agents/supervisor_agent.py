@@ -1,7 +1,7 @@
 from app.chains.intent_chain import classify_intent
 from app.agents.tool_agent import should_use_tool_agent
-from app.chat_execution_plan import is_self_contained, needs_tool_planning, references_knowledge, requests_external_tools
-from app.chat_attachments import current_attachments
+from app.chat.execution_plan import is_self_contained, needs_tool_planning, references_knowledge, requests_external_tools
+from app.chat.attachments import current_attachments
 from app.tools.tool_registry import select_tools
 
 

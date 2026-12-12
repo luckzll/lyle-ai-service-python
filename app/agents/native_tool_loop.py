@@ -9,8 +9,8 @@ from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from pydantic import ValidationError
 
 from app.core.config import settings
-from app.chat_tools import mcp_display_name, tool_invocation
-from app.chat_attachments import attachment_planner_context
+from app.chat.tools import mcp_display_name, tool_invocation
+from app.chat.attachments import attachment_planner_context
 from app.llm.tasks.intent_model import build_intent_task_model, is_intent_model_configured
 from app.security.secret_masker import mask_secrets
 from app.tools.native_registry import tool_schemas, execute_native

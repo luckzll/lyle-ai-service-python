@@ -7,7 +7,8 @@ from uuid import uuid4
 
 import pytest
 
-from app.api.chat import _image_chat_stream, chat_stream
+from app.api.chat import chat_stream
+from app.chat.image_stream import image_chat_stream
 from app.core.config import settings
 from app.memory import store
 from app.schemas.chat import ChatAttachment, ChatAttachmentStorage, ChatRequest
@@ -42,8 +43,8 @@ def test_image_stream_returns_pending_memories_from_user_text(monkeypatch, tool_
     for flag in ('postgres_enabled', 'redis_enabled', 'qdrant_enabled', 'milvus_enabled'):
         monkeypatch.setattr(settings, flag, False)
     monkeypatch.setattr(settings, 'structured_memory_extractor', 'rule')
-    monkeypatch.setattr('app.api.chat.audit_tool_call', lambda **kwargs: None)
-    monkeypatch.setattr('app.api.chat.analyze_image_from_question', lambda text: {
+    monkeypatch.setattr('app.chat.image_stream.audit_tool_call', lambda **kwargs: None)
+    monkeypatch.setattr('app.chat.image_stream.analyze_image_from_question', lambda text: {
         'ok': True, 'content': '图片中的人物没有戴帽子。',
     })
     monkeypatch.setattr('app.tools.image_tool._execute_image_item', lambda spec, index: {
@@ -55,7 +56,7 @@ def test_image_stream_returns_pending_memories_from_user_text(monkeypatch, tool_
         userId=user_id, conversationId='image-memory-conversation', sourceMessageId='image-memory-source',
         message='请记住：我不喜欢帽子。请处理这张图片 https://example.com/source.png',
     )
-    response = _image_chat_stream(
+    response = image_chat_stream(
         request, tool_name, attachment_context='附件原文：我的职业是医生。',
         usage_context=activate_model_call_context(request),
     )
@@ -81,7 +82,7 @@ def test_image_stream_returns_pending_memories_from_user_text(monkeypatch, tool_
 
 
 def test_image_batch_stream_emits_started_items_and_completion_incrementally(monkeypatch):
-    monkeypatch.setattr("app.api.chat.audit_tool_call", lambda **kwargs: None)
+    monkeypatch.setattr("app.chat.image_stream.audit_tool_call", lambda **kwargs: None)
 
     def fake_execute(spec, index):
         time.sleep(0.01 * (3 - index))
@@ -106,7 +107,7 @@ def test_image_batch_stream_emits_started_items_and_completion_incrementally(mon
         aiConfig={},
     )
     usage_context = activate_model_call_context(request)
-    response = _image_chat_stream(
+    response = image_chat_stream(
         request,
         "image_generate",
         usage_context=usage_context,
@@ -159,8 +160,8 @@ def test_image_stream_reports_bound_model_usage_before_done(
     message: str,
     usage_source: str,
 ):
-    monkeypatch.setattr("app.api.chat._stream_image_tool", lambda _message: tool_name)
-    monkeypatch.setattr("app.api.chat.audit_tool_call", lambda **kwargs: None)
+    monkeypatch.setattr("app.api.chat.stream_image_tool", lambda _message: tool_name)
+    monkeypatch.setattr("app.chat.image_stream.audit_tool_call", lambda **kwargs: None)
     monkeypatch.setattr("app.usage.manual.report_usage_event", lambda _event: None)
 
     def record_usage() -> None:
@@ -183,7 +184,7 @@ def test_image_stream_reports_bound_model_usage_before_done(
             record_usage()
             return {"ok": True, "content": "图片分析完成。"}
 
-        monkeypatch.setattr("app.api.chat.analyze_image_from_question", fake_analyze)
+        monkeypatch.setattr("app.chat.image_stream.analyze_image_from_question", fake_analyze)
     else:
         def fake_execute(_spec, index):
             record_usage()
@@ -248,20 +249,20 @@ def test_image_stream_fatal_error_does_not_claim_complete_debug_snapshot(
     tool_name: str,
     message: str,
 ):
-    monkeypatch.setattr("app.api.chat._stream_image_tool", lambda _message: tool_name)
-    monkeypatch.setattr("app.api.chat.audit_tool_call", lambda **kwargs: None)
+    monkeypatch.setattr("app.api.chat.stream_image_tool", lambda _message: tool_name)
+    monkeypatch.setattr("app.chat.image_stream.audit_tool_call", lambda **kwargs: None)
 
     if tool_name == "image_analyze":
         def fail_analyze(_question: str):
             raise RuntimeError("vision provider unavailable")
 
-        monkeypatch.setattr("app.api.chat.analyze_image_from_question", fail_analyze)
+        monkeypatch.setattr("app.chat.image_stream.analyze_image_from_question", fail_analyze)
     else:
         def fail_batch(_spec):
             raise RuntimeError("image provider unavailable")
             yield  # pragma: no cover - keeps this a generator
 
-        monkeypatch.setattr("app.api.chat.iter_image_batch_results", fail_batch)
+        monkeypatch.setattr("app.chat.image_stream.iter_image_batch_results", fail_batch)
 
     response = chat_stream(ChatRequest(
         userId="failed-user",
@@ -306,8 +307,8 @@ def test_mixed_image_and_file_stream_includes_parsed_file_in_image_request(monke
         captured["question"] = question
         return {"ok": True, "content": "图片版本号为 V6.2，与文件一致。"}
 
-    monkeypatch.setattr("app.api.chat.analyze_image_from_question", fake_analyze)
-    monkeypatch.setattr("app.api.chat.audit_tool_call", lambda **kwargs: None)
+    monkeypatch.setattr("app.chat.image_stream.analyze_image_from_question", fake_analyze)
+    monkeypatch.setattr("app.chat.image_stream.audit_tool_call", lambda **kwargs: None)
     response = chat_stream(ChatRequest(
         userId="mixed-user",
         conversationId="mixed-conversation",

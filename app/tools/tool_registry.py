@@ -6,7 +6,7 @@ from typing import Callable
 from zoneinfo import ZoneInfo
 
 from app.core.config import settings
-from app.chat_tools import run_observed_tool
+from app.chat.tools import run_observed_tool
 from app.core.database import postgres_connection
 from app.memory.overview import is_memory_overview_question
 from app.memory.store import export_memory

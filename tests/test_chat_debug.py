@@ -355,7 +355,7 @@ def test_nested_values_are_never_stringified_into_debug_text() -> None:
 def test_sync_chat_response_uses_safe_debug_boundary(monkeypatch) -> None:
     state = _diagnostic_state()
     monkeypatch.setattr("app.api.chat.run_multi_agent_graph", lambda *args, **kwargs: state)
-    monkeypatch.setattr("app.api.chat._prepare_candidate_memories_for_response", lambda *args, **kwargs: [])
+    monkeypatch.setattr("app.api.chat.prepare_candidate_memories_for_response", lambda *args, **kwargs: [])
     monkeypatch.setattr("app.api.chat._project_context_for_response", lambda *args, **kwargs: {})
     monkeypatch.setattr("app.api.chat.extract_project_candidates", lambda *args, **kwargs: {
         "candidateGoals": [], "candidateDecisions": [], "candidateOpenQuestions": [],
@@ -400,7 +400,7 @@ def test_stream_meta_uses_same_safe_debug_boundary(monkeypatch) -> None:
     monkeypatch.setattr("app.api.chat.prepare_multi_agent_context", lambda *args, **kwargs: state)
     monkeypatch.setattr("app.api.chat.stream_answer", lambda *args, **kwargs: iter(["安全回答"]))
     monkeypatch.setattr("app.api.chat.run_reviewer_agent", lambda *args, **kwargs: state["review"])
-    monkeypatch.setattr("app.api.chat._prepare_candidate_memories_for_response", lambda *args, **kwargs: [])
+    monkeypatch.setattr("app.api.chat.prepare_candidate_memories_for_response", lambda *args, **kwargs: [])
     monkeypatch.setattr("app.api.chat._project_context_for_response", lambda *args, **kwargs: {})
     monkeypatch.setattr("app.api.chat.extract_project_candidates", lambda *args, **kwargs: {
         "candidateGoals": [], "candidateDecisions": [], "candidateOpenQuestions": [],

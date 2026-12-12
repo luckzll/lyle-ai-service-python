@@ -7,7 +7,7 @@ import httpx
 from langchain_core.messages import AIMessageChunk, HumanMessage
 import pytest
 
-from app.chat_reasoning import (
+from app.chat.reasoning import (
     MAX_REASONING_CHARS, emit_reasoning, finish_reasoning, reasoning_scope,
 )
 from app.core.config import settings

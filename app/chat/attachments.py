@@ -8,7 +8,7 @@ from pathlib import PurePosixPath
 from threading import RLock
 
 from app.core.config import settings
-from app.chat_tools import tool_invocation
+from app.chat.tools import tool_invocation
 from app.rag.document_loader import (
     DocumentReadError, StorageObjectRef, TEXT_FILENAMES, is_supported_document_name,
     load_document_text, resolve_storage_path,

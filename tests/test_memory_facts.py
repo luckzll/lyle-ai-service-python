@@ -76,7 +76,7 @@ def test_core_profile_is_present_on_greetings_without_waiting_for_schema(user):
 
 
 def test_ordinary_chat_reuses_user_memory_without_other_conversation_history(user):
-    from app.graphs.multi_agent_graph import prepare_multi_agent_context
+    from app.agents.multi_agent_graph import prepare_multi_agent_context
     from app.memory.store import add_turn
 
     save(user, 'career', 'Java 后端工程师')

@@ -1,7 +1,7 @@
 """Model-facing schemas and typed dispatch over the existing execution boundary."""
 import json
 
-from app.chat_tools import run_observed_tool
+from app.chat.tools import run_observed_tool
 
 from app.tools.slots import ARGUMENT_MODELS, ClarifyArgs, slot_records
 from app.tools import tool_registry as legacy

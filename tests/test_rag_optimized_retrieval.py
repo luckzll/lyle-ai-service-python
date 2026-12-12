@@ -3,7 +3,7 @@ from threading import Barrier, Lock
 import httpx
 import pytest
 
-from app.chat_progress import rag_phase
+from app.chat.progress import rag_phase
 from app.core.config import settings
 from app.core.runtime_config import current_rag_config, temporary_ai_config
 from app.rag import retriever

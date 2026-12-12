@@ -3,7 +3,7 @@ import json
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.core.config import settings
-from app.chat_reasoning import emit_reasoning, finish_reasoning
+from app.chat.reasoning import emit_reasoning, finish_reasoning
 from app.llm.prompts import build_user_prompt, get_system_prompt
 from app.llm.tasks.chat_model import build_chat_task_model, is_chat_model_configured
 from app.llm.tasks.memory_model import (

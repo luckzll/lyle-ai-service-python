@@ -7,7 +7,7 @@ from app.core.config import settings
 from app.llm.model_router import TASK_INTENT, build_chat_model_for_task, is_task_model_configured
 from app.tools.memory_tool import recall_memory_tool, write_memory_tool
 from app.memory.recall_planner import plan_recall
-from app.chat_execution_plan import _request_text, is_self_contained, needs_personal_memory
+from app.chat.execution_plan import _request_text, is_self_contained, needs_personal_memory
 
 _TRIVIAL_CHAT = {
     "你好",

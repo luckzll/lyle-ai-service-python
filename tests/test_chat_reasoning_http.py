@@ -13,7 +13,7 @@ import pytest
 import uvicorn
 
 from app.core.config import settings
-from app.graphs import multi_agent_graph as graph
+from app.agents import multi_agent_graph as graph
 from app.llm import client as llm
 from app.tools import native_registry, tool_registry
 from app.main import app
@@ -38,7 +38,7 @@ def test_http_weather_graph_progress_and_optional_reasoning_reach_java_contract(
     monkeypatch.setattr(chat, "extract_project_candidates", lambda *args: {
         "candidateGoals": [], "candidateDecisions": [], "candidateOpenQuestions": []})
     monkeypatch.setattr(chat, "build_plan_candidate", lambda *args: None)
-    monkeypatch.setattr(chat, "_prepare_candidate_memories_for_response", lambda *args: [])
+    monkeypatch.setattr(chat, "prepare_candidate_memories_for_response", lambda *args: [])
     monkeypatch.setattr(chat, "build_execution_suggestions", lambda *args: [])
     monkeypatch.setattr(chat, "run_reviewer_agent", lambda *args, **kwargs: {"approved": True})
     saved = []

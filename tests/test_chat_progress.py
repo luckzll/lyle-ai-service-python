@@ -4,8 +4,8 @@ from threading import Barrier
 
 import pytest
 
-from app.chat_progress import emit_step, progress_scope, sanitize_timings
-from app.graphs import multi_agent_graph as graph
+from app.chat.progress import emit_step, progress_scope, sanitize_timings
+from app.agents import multi_agent_graph as graph
 from app.security.chat_debug import build_safe_chat_debug
 
 
