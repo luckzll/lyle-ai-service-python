@@ -754,9 +754,12 @@ def upsert_structured_memory(
     from app.memory import fact_store
     if fact_store.enabled() and not key.startswith("pending:") and status != "pending":
         path = schema_path_for_memory(key, value)
-        if path not in PROFILE_SCHEMA:
+        definition = PROFILE_SCHEMA.get(path)
+        if definition is None:
             raise ValueError("Unknown memory schema path")
         if _normalise_memory_status(status) == "active":
+            if not definition.enabled:
+                raise ValueError("该槽位已停止接收新记忆，请选择其他槽位。")
             # Preserve source/conflict workflow, but its profile API writes ONLY facts.
             built = build_profile_from_structured_memory(user_id, path, value, source, confidence)
             if expires_at is not None and built.get("action") != "conflict":
@@ -2101,10 +2104,11 @@ def _normalise_structured_candidate(key: str, value: str) -> tuple[str, str] | N
         normalised_key = _preference_key_for_value(normalised_value)
     if normalised_key in {"negative_preference", "dislike", "不喜欢", "厌恶"}:
         normalised_key = _negative_preference_key_for_value(normalised_value)
-    if normalised_key == "zodiac":
-        return normalised_key, _normalise_zodiac_value(normalised_value)
-    if schema_path_for_memory(normalised_key, normalised_value) not in PROFILE_SCHEMA:
+    definition = PROFILE_SCHEMA.get(schema_path_for_memory(normalised_key, normalised_value))
+    if definition is None or not definition.enabled:
         return None
+    if normalised_key == "zodiac":
+        normalised_value = _normalise_zodiac_value(normalised_value)
     return normalised_key, normalised_value
 
 

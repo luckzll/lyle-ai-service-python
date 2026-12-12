@@ -15,6 +15,7 @@ from app.memory.store import (
 from app.memory.evidence_store import list_profile_evidence
 from app.memory.fragments import list_memory_fragments, set_memory_fragment_status
 from app.memory.profile_store import list_user_profiles
+from app.memory.slot_catalog import CatalogConflict, PublishCatalog, publish_catalog, published_catalog
 from app.memory.governance import (
     MemoryGovernanceConflict,
     MemoryGovernanceNotFound,
@@ -32,6 +33,25 @@ from app.memory.governance import (
 )
 
 router = APIRouter()
+
+
+@router.get("/memory/slot-catalog")
+def memory_slot_catalog():
+    return published_catalog()
+
+
+@router.post("/admin/memory/slot-catalog/publish")
+def publish_memory_slot_catalog(request: PublishCatalog):
+    from app.core.config import settings
+
+    if not settings.postgres_enabled:
+        raise HTTPException(409, "在线维护槽位需要启用 PostgreSQL。")
+    try:
+        return publish_catalog(request)
+    except CatalogConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.get("/memory/{user_id}/admin/{section}")
@@ -324,15 +344,18 @@ def structured_memory_merge_suggestions(user_id: str) -> dict[str, object]:
 
 @router.put("/memory/{user_id}/structured")
 def save_structured_memory(user_id: str, request: StructuredMemoryRequest) -> dict[str, object]:
-    return upsert_structured_memory(
-        user_id,
-        request.key,
-        request.value,
-        source=request.source,
-        confidence=request.confidence,
-        status=request.status,
-        expires_at=request.expiresAt,
-    )
+    try:
+        return upsert_structured_memory(
+            user_id,
+            request.key,
+            request.value,
+            source=request.source,
+            confidence=request.confidence,
+            status=request.status,
+            expires_at=request.expiresAt,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.put("/memory/{user_id}/structured/{key}/status")

@@ -7,11 +7,11 @@ from app.core.config import settings
 from app.core.database import postgres_connection
 from app.core.qdrant import qdrant_headers
 from app.embedding.client import embed_query, embed_text
-from app.memory.profile_schema import PROFILE_SCHEMA
+from app.memory.profile_schema import PROFILE_SCHEMA, ProfileSchemaItem
 
 
-def indexable(fact: dict) -> bool:
-    slot = PROFILE_SCHEMA.get(fact["schemaPath"])
+def indexable(fact: dict, slot: ProfileSchemaItem | None = None) -> bool:
+    slot = slot or PROFILE_SCHEMA.get(fact["schemaPath"])
     expires_at = fact.get("expiresAt")
     return bool(
         slot and not slot.sensitive and not slot.control
@@ -143,9 +143,9 @@ def _sync_job(client: httpx.Client, fact_id: str, user_id: str, token) -> None:
                            (fact_id, user_id)).fetchone()
     fact = row[0] if row else None
     vector = None
-    if fact and indexable(fact):
-        label = PROFILE_SCHEMA[fact["schemaPath"]].label
-        vector = embed_text(f"{label}：{fact['value']}")
+    slot = PROFILE_SCHEMA.get(fact["schemaPath"]) if fact else None
+    if slot and indexable(fact, slot):
+        vector = embed_text(f"{slot.index_label or slot.label}：{fact['value']}")
 
     # Embedding runs before the lock. Only a still-current job may touch Qdrant.
     # Holding the job lock during the bounded Qdrant write serializes it with revocation.
@@ -155,7 +155,7 @@ def _sync_job(client: httpx.Client, fact_id: str, user_id: str, token) -> None:
         """, (fact_id, token)).fetchone()
         if not current:
             return
-        if vector is None or not indexable(fact):
+        if vector is None or not indexable(fact, slot):
             _delete_points(client, user_id, [fact_id])
         else:
             _ensure_collection(client)
