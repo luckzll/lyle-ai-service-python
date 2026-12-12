@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 
@@ -11,9 +12,13 @@ class ProfileSchemaItem:
     multi_value: bool = False
     sensitive: bool = False
     control: bool = False
+    enabled: bool = True
+    description: str = ""
+    examples: tuple[str, ...] = ()
+    index_label: str = ""
 
 
-PROFILE_SCHEMA: dict[str, ProfileSchemaItem] = {
+BUILTIN_SCHEMA: dict[str, ProfileSchemaItem] = {
     "identity.name": ProfileSchemaItem("identity.name", "姓名", "身份"),
     "identity.alias": ProfileSchemaItem("identity.alias", "别名", "身份", multi_value=True),
     "identity.language": ProfileSchemaItem("identity.language", "语言", "身份"),
@@ -61,6 +66,33 @@ PROFILE_SCHEMA: dict[str, ProfileSchemaItem] = {
 }
 
 
+class PublishedProfileSchema(Mapping[str, ProfileSchemaItem]):
+    def _snapshot(self):
+        from app.memory.slot_catalog import published_schema
+        return published_schema()
+
+    def __getitem__(self, path):
+        return self._snapshot()[path]
+
+    def __iter__(self):
+        return iter(self._snapshot())
+
+    def __len__(self):
+        return len(self._snapshot())
+
+    def keys(self):
+        return self._snapshot().keys()
+
+    def items(self):
+        return self._snapshot().items()
+
+    def values(self):
+        return self._snapshot().values()
+
+
+PROFILE_SCHEMA = PublishedProfileSchema()
+
+
 LEGACY_KEY_TO_SCHEMA_PATH: dict[str, str] = {
     "name": "identity.name",
     "identity": "identity.alias",
@@ -92,8 +124,6 @@ _VISUAL_TERMS = {"帽子", "帽衫", "头像", "发型", "头发", "穿搭", "�
 
 def schema_path_for_memory(key: str, value: str = "") -> str:
     cleaned_key = key.strip()
-    if cleaned_key in PROFILE_SCHEMA:
-        return cleaned_key
     mapped = LEGACY_KEY_TO_SCHEMA_PATH.get(cleaned_key, cleaned_key)
     if cleaned_key in {"negative_preference", "preference"} and _looks_visual(value):
         return "preferences.visual.dislikes" if cleaned_key == "negative_preference" else "preferences.visual.likes"

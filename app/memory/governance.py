@@ -29,7 +29,7 @@ from app.memory.fragments import (
     list_memory_fragments,
     set_memory_fragment_status,
 )
-from app.memory.profile_schema import schema_item, schema_path_for_memory
+from app.memory.profile_schema import PROFILE_SCHEMA, schema_item, schema_path_for_memory
 from app.memory.profile_store import (
     delete_user_profile,
     get_user_profile,
@@ -136,6 +136,7 @@ def memory_record_from_profile(
 ) -> dict[str, object]:
     profile_id = int(profile.get("id") or 0)
     schema_path = str(profile.get("schemaPath") or "")
+    slot = PROFILE_SCHEMA.get(schema_path)
     status = _public_status(str(profile.get("status") or "active"))
     if source_count is None:
         source_count = len(list_profile_evidence(user_id, profile_id, limit=500))
@@ -147,7 +148,7 @@ def memory_record_from_profile(
         "memoryId": f"profile:{profile_id}",
         "profileId": profile_id,
         "schemaPath": schema_path,
-        "title": str(profile.get("label") or schema_item(schema_path).label or "长期记忆"),
+        "title": slot.label if slot else str(profile.get("label") or "长期记忆"),
         "value": str(profile.get("summary") or profile.get("value") or ""),
         "rawValue": str(profile.get("value") or ""),
         "status": status,

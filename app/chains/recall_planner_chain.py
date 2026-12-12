@@ -32,7 +32,10 @@ def invoke_recall_planner_chain(question: str) -> dict[str, object]:
     chain = prompt | build_chat_model_for_task(TASK_INTENT) | StrOutputParser()
     content = chain.invoke({
         "question": question,
-        "schema_paths": "\n".join(PROFILE_SCHEMA.keys()),
+        "schema_paths": "\n".join(
+            f"{path}（{item.label}）{item.description}" for path, item in PROFILE_SCHEMA.items()
+            if not item.sensitive and not item.control
+        ),
     })
     parsed = json.loads(content)
     if not isinstance(parsed, dict):

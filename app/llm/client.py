@@ -141,7 +141,12 @@ def extract_structured_memories(question: str, recent_turns_text: str) -> list[d
                 "pet_negative_preference、sport_negative_preference、entertainment_negative_preference、"
                   "current_project、technology_stack、goal、constraint。"
                   "也可使用这些标准 Schema 槽位："
-                  + "、".join(f"{path}（{item.label}）" for path, item in PROFILE_SCHEMA.items() if not item.control and not item.sensitive)
+                  + "\n".join(
+                      f"{path}（{item.label}）{item.description}"
+                      + (f" 示例：{'、'.join(item.examples)}" if item.examples else "")
+                      for path, item in PROFILE_SCHEMA.items()
+                      if item.enabled and not item.control and not item.sensitive
+                  )
                   + "。语言习惯、社交偏好、边界、饮食禁忌、日程和学习偏好必须来自用户明确陈述，不得推测心理或健康状况。"
                 "饮食禁忌保留需要避开的食物，省略健康原因；只把长期可约或免打扰时段归入日程槽位，勿记为真实日程。"
                 "偏好必须尽量细分：水果/食物用 food_preference，宠物/动物用 pet_preference，"
