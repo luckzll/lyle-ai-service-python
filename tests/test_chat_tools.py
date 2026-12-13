@@ -7,7 +7,7 @@ from unittest.mock import Mock
 from langchain_core.messages import AIMessage
 import pytest
 
-from app.chat_tools import MAX_TOOL_CALLS, mcp_display_name, run_observed_tool, start_tool_call, tool_scope
+from app.chat.tools import MAX_TOOL_CALLS, mcp_display_name, run_observed_tool, start_tool_call, tool_scope
 from app.core.config import settings
 from app.agents import native_tool_loop as loop
 from app.tools import native_registry, tool_registry, agent_mcp

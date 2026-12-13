@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 import re
 
-from app.chat_attachments import _data_json, current_attachments
-from app.chat_tools import run_observed_tool
+from app.chat.attachments import _data_json, current_attachments
+from app.chat.tools import run_observed_tool
 from app.tools.slots import ATTACHMENT_ARGUMENT_MODELS
 
 MAX_READ_CHARS = 8000

@@ -5,7 +5,7 @@ import json
 from jsonschema import Draft202012Validator
 
 from app.core.config import settings
-from app.chat_tools import mcp_display_name, run_observed_tool
+from app.chat.tools import mcp_display_name, run_observed_tool
 from app.mcp.tool_registry import list_mcp_tools, get_mcp_server_config
 from app.mcp.tool_executor import invoke_mcp_tool, _get_tool
 from app.mcp.client_manager import infer_tool_risk

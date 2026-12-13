@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.security.secret_masker import mask_secrets
-from app.chat_progress import sanitize_timings
+from app.chat.progress import sanitize_timings
 
 
 DEBUG_VERSION = "chat-debug-v1"

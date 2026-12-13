@@ -6,9 +6,9 @@ import pytest
 
 from app.agents.supervisor_agent import run_supervisor_agent
 from app.chains.intent_chain import classify_intent, classify_intent_by_rule
-from app.chat_progress import progress_scope
+from app.chat.progress import progress_scope
 from app.core.config import settings
-from app.graphs import multi_agent_graph as graph
+from app.agents import multi_agent_graph as graph
 from app.memory.conversation_context import load_conversation_context
 
 

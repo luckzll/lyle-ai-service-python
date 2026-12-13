@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.llm.tasks.judge_model import build_judge_task_model, is_judge_model_configured
-from app.chat_progress import emit_step
+from app.chat.progress import emit_step
 
 
 def invoke_reviewer_chain(

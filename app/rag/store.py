@@ -20,7 +20,7 @@ from app.rag.keyword_index import KeywordIndex, VersionedChunkList, score_candid
 from app.rag.identity import citation_identity
 from app.rag.chunk_context import LEGACY_CONTEXT_VERSION, build_chunk_context, document_metadata, embedding_text, keyword_text
 from app.rag.cache_scope import allowed_document_ids, allowed_document_revisions, current_retrieval_cache_scope, invalidate_candidate_cache, mark_candidate_uncacheable
-from app.chat_progress import rag_phase
+from app.chat.progress import rag_phase
 
 
 @dataclass(frozen=True)

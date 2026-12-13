@@ -21,7 +21,7 @@ from app.rag.concurrency import bounded_map
 from app.rag.identity import citation_identity
 from app.rag.cache import CacheResult
 from app.rag.cache_scope import candidate_cache, candidate_cache_attempt, current_retrieval_cache_scope
-from app.chat_progress import rag_phase, rag_query, rag_timing_scope
+from app.chat.progress import rag_phase, rag_query, rag_timing_scope
 
 logger = logging.getLogger(__name__)
 

@@ -2,7 +2,7 @@ import threading
 import time
 
 from app.core.config import settings
-from app.api.chat import _image_generate_answer, _stream_image_tool, _strip_unbacked_image_markdown
+from app.chat.image_stream import image_generate_answer, stream_image_tool, strip_unbacked_image_markdown
 from app.agents.tool_agent import decide_tool_use
 from app.tools import image_tool
 from app.tools.image_intent import is_image_generation_request
@@ -54,7 +54,7 @@ def test_image_generation_concept_discussion_never_starts_billable_tool():
     for question in questions:
         assert is_image_generation_request(question) is False
         assert "image_generate" not in select_tools(question)
-        assert _stream_image_tool(question) is None
+        assert stream_image_tool(question) is None
 
     assert image_tool.parse_image_count("请用一句话说明批量生图的价值") == 1
 
@@ -74,7 +74,7 @@ def test_explicit_image_generation_commands_still_route_to_image_tool():
     for question in questions:
         assert is_image_generation_request(question) is True
         assert "image_generate" in select_tools(question)
-        assert _stream_image_tool(question) == "image_generate"
+        assert stream_image_tool(question) == "image_generate"
 
     assert image_tool.parse_image_count("生成 4 张不同构图的猫") == 4
     assert image_tool.parse_image_count("请批量生图：猫") == 4
@@ -639,7 +639,7 @@ def test_image_analyze_requires_image_ref(monkeypatch):
 
 
 def test_image_generate_answer_uses_tool_artifact():
-    answer = _image_generate_answer("给我生成一张风景海报", [{
+    answer = image_generate_answer("给我生成一张风景海报", [{
         "tool": "image_generate",
         "ok": True,
         "content": "图片已生成。\n\n![生成图片](https://example.com/image.jpg)",
@@ -649,14 +649,14 @@ def test_image_generate_answer_uses_tool_artifact():
 
 
 def test_image_generate_answer_blocks_fake_image_when_tool_missing():
-    answer = _image_generate_answer("给我生成一张风景海报", [])
+    answer = image_generate_answer("给我生成一张风景海报", [])
 
     assert answer is not None
     assert "不会伪造图片链接" in answer
 
 
 def test_strip_unbacked_image_markdown_without_image_tool():
-    answer = _strip_unbacked_image_markdown(
+    answer = strip_unbacked_image_markdown(
         "安排好了\n\n![假图](http://127.0.0.1:8000/generated-images/fake.jpg)",
         [],
     )

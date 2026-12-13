@@ -5,7 +5,7 @@ import pytest
 
 from app.agents import tool_agent
 from app.agents.supervisor_agent import run_supervisor_agent
-from app.chat_execution_plan import is_self_contained
+from app.chat.execution_plan import is_self_contained
 from app.core.config import settings
 from app.tools import web_search_tool
 from app.tools.tool_registry import select_tools
@@ -94,7 +94,7 @@ def test_missing_page_does_not_replace_other_material_or_tool_work(other_context
 
 
 def test_nonstreaming_graph_also_handles_missing_page_without_a_model(monkeypatch):
-    from app.graphs import multi_agent_graph as graph
+    from app.agents import multi_agent_graph as graph
 
     monkeypatch.setattr(graph, "run_writer_agent", lambda *args: pytest.fail("missing page has no source to analyze"))
     monkeypatch.setattr("app.agents.reviewer_agent.invoke_reviewer_chain",

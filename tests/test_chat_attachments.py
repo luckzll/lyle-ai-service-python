@@ -1,6 +1,6 @@
 import json
 
-from app.chat_attachments import build_turn_attachment_context, message_with_image_attachments
+from app.chat.attachments import build_turn_attachment_context, message_with_image_attachments
 from app.core.config import settings
 from app.schemas.chat import ChatAttachment, ChatAttachmentStorage, ChatRequest
 

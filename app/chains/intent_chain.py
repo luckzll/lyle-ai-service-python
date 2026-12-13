@@ -6,7 +6,7 @@ from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 
 from app.llm.tasks.intent_model import build_intent_task_model, is_intent_model_configured
-from app.chat_execution_plan import is_self_contained, needs_personal_memory, needs_tool_planning, references_knowledge
+from app.chat.execution_plan import is_self_contained, needs_personal_memory, needs_tool_planning, references_knowledge
 
 
 class IntentDecision(BaseModel):

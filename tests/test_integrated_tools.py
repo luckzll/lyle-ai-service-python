@@ -134,7 +134,7 @@ def test_legacy_local_histories_can_be_read_after_deselecting_external_tools():
 
 @pytest.mark.parametrize("question,expected", [("运行测试", True), ("列出 open issues", True), ("你好", False), ("翻译：运行测试", False)])
 def test_explicit_tools_reach_the_planner_without_legacy_keywords(monkeypatch, question, expected):
-    from app.graphs import multi_agent_graph as graph
+    from app.agents import multi_agent_graph as graph
     monkeypatch.setattr(graph, "run_supervisor_agent", lambda *args: {"intent": "chat", "use_tools": False, "next_agents": ["writer_agent"]})
     state = {"user_id": "u", "conversation_id": "c", "question": question, "knowledge_base_ids": [], "agent_trace": []}
     with bridge.selection_scope(bridge.ToolSelection(workspaceId=3)):

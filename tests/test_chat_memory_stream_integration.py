@@ -136,18 +136,18 @@ def test_stream_memory_candidate_confirm_builds_profile_fragment_and_evidence(mo
 
 
 def test_memory_claim_guard_reports_extraction_failure_truthfully():
-    from app.api.chat import _guard_unconfirmed_memory_claim
+    from app.chat.memory import guard_unconfirmed_memory_claim
 
-    answer = _guard_unconfirmed_memory_claim("请记住这件事", "好的，已经记住了。", [])
+    answer = guard_unconfirmed_memory_claim("请记住这件事", "好的，已经记住了。", [])
 
     assert "不会写入长期记忆" in answer
     assert "已经记住" not in answer
 
 
 def test_memory_claim_guard_keeps_reviewer_rewrites_pending():
-    from app.api.chat import _guard_unconfirmed_memory_claim
+    from app.chat.memory import guard_unconfirmed_memory_claim
 
-    answer = _guard_unconfirmed_memory_claim(
+    answer = guard_unconfirmed_memory_claim(
         "请记住：我不喜欢帽子。",
         "好的，已经记住了。",
         [{"schemaPath": "preferences.visual.dislikes", "value": "帽子", "status": "pending"}],
