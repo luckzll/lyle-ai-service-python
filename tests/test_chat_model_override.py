@@ -8,6 +8,24 @@ from app.core.runtime_config import current_chat_model_override, temporary_ai_co
 from app.llm.model_router import TASK_CHAT, TASK_INTENT, get_model_config
 
 
+@pytest.mark.parametrize("model", [
+    "qwen3.8-flash",
+    "qwen4-max",
+    "qwen4-35b-a3b",
+    "deepseek-v4.1-flash",
+    "kimi-k3.1-pro",
+    "glm-5.4",
+    "glm-5.3-prime",
+    "kimi-k2.7-code",
+    "qwen3-coder-flash",
+])
+def test_bailian_chat_routes(model):
+    with temporary_ai_config({"CHAT_MODEL_PROVIDER": "qwen", "CHAT_MODEL_NAME": model}):
+        chat = get_model_config(TASK_CHAT)
+        assert (chat.provider, chat.model) == ("qwen", model)
+    assert current_chat_model_override() is None
+
+
 def test_request_chat_model_override_only_changes_chat_task(monkeypatch):
     monkeypatch.setattr(settings, "chat_model_provider", "deepseek")
     monkeypatch.setattr(settings, "chat_model_name", "deepseek-chat")

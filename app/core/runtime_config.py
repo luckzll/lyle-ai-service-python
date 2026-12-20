@@ -10,6 +10,15 @@ from app.rag.config import RAG_FIELDS, RagConfig, default_rag_config, normalize_
 logger = logging.getLogger(__name__)
 
 ALLOWED_CHAT_MODELS = {
+    ("qwen", "qwen3.8-flash"),
+    ("qwen", "qwen4-max"),
+    ("qwen", "qwen4-35b-a3b"),
+    ("qwen", "deepseek-v4.1-flash"),
+    ("qwen", "kimi-k3.1-pro"),
+    ("qwen", "glm-5.4"),
+    ("qwen", "glm-5.3-prime"),
+    ("qwen", "kimi-k2.7-code"),
+    ("qwen", "qwen3-coder-flash"),
     ("qwen", "qwen3.7-flash"),
     ("openai", "openai/gpt-5.5"),
     ("openai", "anthropic/claude-opus-4.6"),
